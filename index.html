@@ -2,7 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#e5484d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kho Thép VT02">
   <title>Dashboard Tồn Kho Thép - VT02</title>
   <link rel="icon" href="https://daidung.com/daidung-content/uploads/2022/11/logo-01.png" type="image/png">
 
@@ -47,6 +51,10 @@
 
         <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('progressArea', this); return false;">
           <i class="fa-solid fa-chart-line" style="color: #2b6cb0;"></i> Tiến Độ Cấp Thép
+        </a>
+
+        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('warehouse3dArea', this); return false;">
+          <i class="fa-solid fa-cube" style="color: #38bdf8;"></i> Kho 3D (Sơ Đồ)
         </a>
 
         <a href="https://script.google.com/macros/s/AKfycbx_oCGxTvLjw49LXKXtyR8mXijdgH-w3T-_HHIiIb8m1K3sJfJW_x8mJRfoTw4nVbuD/exec" target="_blank" rel="noopener" class="sidebar-item">
@@ -120,8 +128,8 @@
         <!-- BỘ LỌC TỔNG QUAN / THÉP TẤM / THÉP HÌNH -->
         <div class="row mb-3 screen-only no-print">
           <div class="col-12 d-flex justify-content-center">
-            <div class="bg-white p-2 rounded-pill shadow-sm border d-inline-flex align-items-center flex-wrap justify-content-center" style="gap: 5px;">
-              <span class="fw-bold text-secondary me-3 ms-3"><i class="fa-solid fa-filter me-1"></i> LỌC VẬT TƯ:</span>
+            <div class="steel-type-switcher bg-white p-2 rounded-pill shadow-sm border d-inline-flex align-items-center flex-wrap justify-content-center" style="gap: 5px;">
+              <span class="steel-type-label fw-bold text-secondary me-3 ms-3"><i class="fa-solid fa-filter me-1"></i> LỌC VẬT TƯ:</span>
               <input type="radio" class="btn-check" name="globalSteelType" id="tabAll" autocomplete="off" checked onchange="changeSteelType('ALL')">
               <label class="btn btn-outline-danger border-0 rounded-pill fw-bold px-4 py-2" for="tabAll"><i class="fa-solid fa-layer-group me-2"></i>TỔNG QUAN</label>
               <input type="radio" class="btn-check" name="globalSteelType" id="tabTam" autocomplete="off" onchange="changeSteelType('TAM')">
@@ -194,6 +202,91 @@
             <div class="chart-box h-100">
               <h6 id="pieChartTitle" class="fw-bold text-center mb-3 text-primary text-uppercase fs-7 fs-md-6">TỶ LỆ NHẬP / XUẤT / TỒN</h6>
               <div class="chart-wrapper"><canvas id="projectPieChart"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- KHU VỰC KHO 3D (SƠ ĐỒ THÉP HÌNH / THÉP TẤM / REMAIN - GLASS HUD + X-RAY FOCUS) -->
+        <div class="row mb-4 g-4" id="warehouse3dArea" style="display: none;">
+          <div class="col-md-12">
+            <div class="chart-box h-100 p-2 p-md-3" style="border-top: 1px solid white; border-bottom: 6px solid #b91c1c;">
+              <!-- Full-Bleed 3D Stage với Floating Glassmorphic HUD -->
+              <div class="warehouse3d-stage" id="warehouse3dCanvasWrap">
+                <!-- Top-Left: Camera Presets -->
+                <div class="hud3d-topbar">
+                  <div class="hud3d-presets" id="hud3dPresets">
+                    <button type="button" class="hud3d-btn active" data-cam="iso" onclick="Warehouse3D.setCamera('iso', this)"><i class="fa-solid fa-cubes"></i><span>Góc 3D</span></button>
+                    <button type="button" class="hud3d-btn" data-cam="top" onclick="Warehouse3D.setCamera('top', this)"><i class="fa-solid fa-map"></i><span>Mặt bằng</span></button>
+                    <button type="button" class="hud3d-btn" data-cam="left" onclick="Warehouse3D.setCamera('left', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Trái (B)</span></button>
+                    <button type="button" class="hud3d-btn" data-cam="right" onclick="Warehouse3D.setCamera('right', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Phải (A)</span></button>
+                    <button type="button" class="hud3d-btn" data-cam="remain" onclick="Warehouse3D.setCamera('remain', this)"><i class="fa-solid fa-box-archive text-warning"></i><span>Remain</span></button>
+                  </div>
+
+                  <!-- Center: X-Ray + Focus Search Bar -->
+                  <div class="hud3d-search-wrap">
+                    <div class="hud3d-search-box">
+                      <i class="fa-solid fa-magnifying-glass hud3d-search-ico"></i>
+                      <input type="text" id="search3D" placeholder="Tìm mã VT, tên thép, vị trí (X-Ray)..." autocomplete="off">
+                      <button type="button" id="hud3dSearchClear" class="hud3d-search-clear" style="display:none;" onclick="Warehouse3D.clearSearch()" title="Xóa tìm kiếm & tắt X-Ray">
+                        <i class="fa-solid fa-xmark"></i>
+                      </button>
+                    </div>
+                    <div id="hud3dSearchResults" class="hud3d-search-results" style="display:none;"></div>
+                  </div>
+
+                  <!-- Top-Right: Actions -->
+                  <div class="hud3d-actions">
+                    <button type="button" class="hud3d-btn hud3d-btn-brand" onclick="Warehouse3D.openAddModal()"><i class="fa-solid fa-sliders"></i><span>Phân bổ ô</span></button>
+                    <button type="button" class="hud3d-btn" id="btn3dAutoRotate" onclick="Warehouse3D.toggleAutoRotate(this)"><i class="fa-solid fa-rotate"></i><span>Tự quay</span></button>
+                    <button type="button" class="hud3d-btn" id="btn3dHeatmap" onclick="Warehouse3D.toggleHeatmap(this)"><i class="fa-solid fa-diamond"></i><span>X-Ray Heatmap</span></button>
+                    <button type="button" class="hud3d-btn" onclick="Warehouse3D.toggleFullscreen()" title="Toàn màn hình"><i class="fa-solid fa-expand"></i></button>
+                    <button type="button" class="hud3d-btn text-danger" onclick="showChartsView()" title="Đóng Kho 3D"><i class="fa-solid fa-xmark"></i></button>
+                  </div>
+                </div>
+
+                <!-- Hover Tooltip -->
+                <div id="warehouse3dTooltip" class="warehouse3d-tooltip" style="display:none;"></div>
+
+                <!-- Bottom-Left Telemetry Pill -->
+                <div class="hud3d-telemetry" id="hud3dTelemetry">
+                  <span id="w3dStatsBadge">0 / 50 ô có hàng</span>
+                  <span class="opacity-50 mx-1">·</span>
+                  <span id="w3dTotalItemsTelemetry">0 dòng tồn thực tế</span>
+                </div>
+
+                <!-- Right Floating Glassmorphic Inspector Drawer -->
+                <div class="hud3d-inspector" id="warehouse3dInspector" style="display:none;">
+                  <div class="hud3d-insp-header">
+                    <div>
+                      <span class="badge bg-primary mb-1" id="w3dBayZone">VỊ TRÍ</span>
+                      <h5 class="m-0 fw-bold text-white" id="w3dBayTitle">Chưa chọn vị trí</h5>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="text-end">
+                        <div style="font-size:0.7rem; color:#94a3b8; font-weight:700;">TỔNG SL</div>
+                        <div class="fs-5 fw-bold text-warning" id="w3dBayTotal">0</div>
+                      </div>
+                      <button type="button" class="hud3d-insp-close" onclick="Warehouse3D.closeInspector()" title="Đóng bảng chi tiết">
+                        <i class="fa-solid fa-xmark"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="px-3 py-2 border-bottom border-secondary border-opacity-25 d-flex gap-2" id="w3dBayActions">
+                    <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" onclick="Warehouse3D.openAddModal()">
+                      <i class="fa-solid fa-plus me-1"></i> Phân Bổ Thép Vào Ô Này
+                    </button>
+                  </div>
+                  <div class="hud3d-insp-body" id="w3dBayBody"></div>
+                </div>
+              </div>
+
+              <!-- Các bãi / khu vực ngoài sơ đồ chính -->
+              <div class="mt-2 pt-2 border-top d-flex align-items-center flex-wrap gap-2">
+                <span class="small fw-bold text-secondary text-uppercase me-1">
+                  <i class="fa-solid fa-warehouse me-1"></i> Bãi phụ:
+                </span>
+                <div id="w3dOtherZones" class="d-flex flex-wrap gap-1"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -743,6 +836,69 @@
     </div>
   </div>
 
+  <!-- Modal Phân Bổ / Chuyển Thép Trên Kho 3D -->
+  <div class="modal fade" id="bayAllocateModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-primary text-white py-3 border-bottom-0">
+          <h5 class="modal-title fw-bold m-0" id="bayAllocModalTitle"><i class="fa-solid fa-boxes-packing me-2"></i>Phân Bổ Thép Vào Vị Trí</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body bg-white p-4">
+          <input type="hidden" id="bayAllocMode" value="add">
+          <input type="hidden" id="bayAllocFromLoc" value="">
+          <input type="hidden" id="bayAllocOrigIndex" value="-1">
+
+          <!-- Khu chọn vật tư (khi thêm mới) -->
+          <div id="bayAllocPickerGroup" class="mb-3">
+            <label class="form-label fw-bold text-secondary small text-uppercase">Chọn nhanh từ Danh mục Vật tư (zmm07):</label>
+            <select id="bayAllocMasterSelect" class="form-select" onchange="Warehouse3D.onMasterItemPicked(this.value)">
+              <option value="">-- Gõ tìm Mã VT / Tên thép... --</option>
+            </select>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-5">
+              <label class="form-label fw-bold text-dark small mb-1">Mã VT:</label>
+              <input type="text" id="bayAllocCode" class="form-control form-control-sm" placeholder="VD: 10000032">
+            </div>
+            <div class="col-7">
+              <label class="form-label fw-bold text-dark small mb-1">Batch / Quy Cách:</label>
+              <input type="text" id="bayAllocBatch" class="form-control form-control-sm" placeholder="VD: 2X12CN">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold text-dark small mb-1">Tên Vật Tư:</label>
+            <input type="text" id="bayAllocName" class="form-control form-control-sm" placeholder="VD: Thép tấm 12mm Q355B">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold text-dark small mb-1">Dự Án:</label>
+            <input type="text" id="bayAllocProject" class="form-control form-control-sm" placeholder="VD: DA TN APEC S2...">
+          </div>
+
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label fw-bold text-primary small mb-1" id="bayAllocTargetLbl">Vị Trí Đích:</label>
+              <select id="bayAllocTargetLoc" class="form-select form-select-sm fw-bold"></select>
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-bold text-danger small mb-1" id="bayAllocQtyLbl">Số Lượng (SL):</label>
+              <input type="number" id="bayAllocQty" class="form-control form-control-sm fw-bold text-danger text-center" min="0.01" step="any" placeholder="Nhập SL...">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer bg-light py-3 border-top-0 justify-content-between">
+          <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="btn btn-success fw-bold px-4" id="btnConfirmBayAlloc" onclick="Warehouse3D.submitBayAllocation()">
+            <i class="fa-solid fa-check me-1"></i> Xác Nhận Lưu
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Cấu Hình Kết Nối Google Sheets API -->
   <div class="modal fade" id="apiConfigModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -782,6 +938,30 @@
     </div>
   </div>
 
+  <!-- Mobile Bottom Navigation Bar (chỉ hiện trên Mobile/Tablet < 992px) -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav no-print" aria-label="Điều hướng nhanh">
+    <button type="button" class="mobile-nav-btn active" data-mnav="home" onclick="resetViews(); setMobileNavActive('home');">
+      <i class="fa-solid fa-house"></i>
+      <span>Tổng Quan</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mnav="progressArea" onclick="toggleAreaFromSidebar('progressArea', document.querySelector('.sidebar-item[onclick*=\'progressArea\']')); setMobileNavActive('progressArea');">
+      <i class="fa-solid fa-chart-line"></i>
+      <span>Tiến Độ</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mnav="inventory" onclick="openInventoryModal()">
+      <i class="fa-solid fa-cubes-stacked"></i>
+      <span>Tồn Kho</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mnav="warehouse3dArea" onclick="toggleAreaFromSidebar('warehouse3dArea', document.querySelector('.sidebar-item[onclick*=\'warehouse3dArea\']')); setMobileNavActive('warehouse3dArea');">
+      <i class="fa-solid fa-cube"></i>
+      <span>Kho 3D</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mnav="menu" onclick="toggleSidebar()">
+      <i class="fa-solid fa-bars"></i>
+      <span>Menu</span>
+    </button>
+  </nav>
+
   <!-- Toast Container -->
   <div id="appToastContainer" style="position: fixed; bottom: 20px; right: 20px; z-index: 1090;"></div>
 
@@ -797,6 +977,10 @@
   <!-- Real Data Snapshot (allows instant file:// opening with zero CORS issues) -->
   <script src="data/snapshot.js"></script>
 
+  <!-- Three.js UMD (chạy mượt cả file:// lẫn Mobile) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
   <!-- App JS Modules -->
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
@@ -804,6 +988,7 @@
   <script src="js/charts.js"></script>
   <script src="js/tables.js"></script>
   <script src="js/panels.js"></script>
+  <script src="js/warehouse3d.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/app.js"></script>
 </body>

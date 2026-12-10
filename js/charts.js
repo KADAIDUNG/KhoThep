@@ -40,15 +40,18 @@ function renderCharts(projStats, monthStats, totalIn, totalOut, totalTon) {
         }
     });
 
+    const isMobile = window.innerWidth < 768;
+    const showBarLabels = !isMobile || filteredLabels.length <= 8;
+
     const ctxMain = document.getElementById('mainBarChart').getContext('2d');
     charts['mainBarChart'] = new Chart(ctxMain, {
         type: 'bar',
         data: {
             labels: filteredLabels,
             datasets: [
-                { label: 'Tổng Nhập (Tấn)', data: pInData, backgroundColor: getGradient(ctxMain, '#FFA500', '#D98C00'), borderRadius: 6, maxBarThickness: 35 },
-                { label: 'Tổng Xuất (Tấn)', data: pOutData, backgroundColor: getGradient(ctxMain, '#FF0000', '#CC0000'), borderRadius: 6, maxBarThickness: 35 },
-                { label: 'Tồn Kho (Tấn)', data: pTonData, backgroundColor: getGradient(ctxMain, '#FF8A8A', '#E07979'), borderRadius: 6, maxBarThickness: 35 }
+                { label: 'Tổng Nhập (Tấn)', data: pInData, backgroundColor: getGradient(ctxMain, '#FFA500', '#D98C00'), borderRadius: 6, maxBarThickness: isMobile ? 22 : 35 },
+                { label: 'Tổng Xuất (Tấn)', data: pOutData, backgroundColor: getGradient(ctxMain, '#FF0000', '#CC0000'), borderRadius: 6, maxBarThickness: isMobile ? 22 : 35 },
+                { label: 'Tồn Kho (Tấn)', data: pTonData, backgroundColor: getGradient(ctxMain, '#FF8A8A', '#E07979'), borderRadius: 6, maxBarThickness: isMobile ? 22 : 35 }
             ]
         },
         options: {
@@ -57,11 +60,13 @@ function renderCharts(projStats, monthStats, totalIn, totalOut, totalTon) {
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
+                legend: { labels: { boxWidth: isMobile ? 12 : 20, font: { size: isMobile ? 10 : 12 } } },
                 datalabels: {
+                    display: showBarLabels,
                     anchor: 'end',
                     align: 'top',
                     color: '#4a5568',
-                    font: { weight: 'bold', size: 9 },
+                    font: { weight: 'bold', size: isMobile ? 8 : 9 },
                     formatter: (val) => val > 0 ? val.toFixed(1) : ''
                 }
             },
@@ -134,10 +139,12 @@ function renderCharts(projStats, monthStats, totalIn, totalOut, totalTon) {
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
+                legend: { labels: { boxWidth: isMobile ? 12 : 20, font: { size: isMobile ? 10 : 12 } } },
                 datalabels: {
+                    display: !isMobile || mLabels.length <= 6,
                     anchor: 'end',
                     align: 'top',
-                    font: { size: 9, weight: 'bold' },
+                    font: { size: isMobile ? 8 : 9, weight: 'bold' },
                     color: '#64748b',
                     formatter: (val) => val > 0 ? val.toFixed(1) : ''
                 }

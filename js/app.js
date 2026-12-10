@@ -39,7 +39,7 @@ let currentZ93Project = null;
 let globalSteelType = 'ALL';
 let currentProgressMode = 'NORMAL';
 
-const SIDE_PANEL_IDS = ['progressArea', 'overAllocatedArea', 'z93Area', 'incomingArea', 'transferArea', 'tableSection'];
+const SIDE_PANEL_IDS = ['progressArea', 'overAllocatedArea', 'z93Area', 'incomingArea', 'transferArea', 'tableSection', 'warehouse3dArea'];
 
 window.addEventListener('DOMContentLoaded', () => {
     invModalInstance = new bootstrap.Modal(document.getElementById('inventoryModal'));
@@ -75,6 +75,9 @@ window.addEventListener('DOMContentLoaded', () => {
     bindDebouncedInput('searchZ93', () => currentZ93Project ? showZ93Detail(currentZ93Project) : showZ93Grid());
     bindDebouncedInput('searchIncoming', showIncomingGrid);
     bindDebouncedInput('searchTransfer', showTransferGrid);
+    bindDebouncedInput('search3D', () => {
+        if (window.Warehouse3D) Warehouse3D.setSearch(document.getElementById('search3D').value);
+    });
 
     bootstrapData();
 });
@@ -100,6 +103,7 @@ function applyDataset(data) {
     if (document.getElementById('incomingArea').style.display !== 'none') showIncomingGrid();
     if (document.getElementById('transferArea').style.display !== 'none') showTransferGrid();
     if (document.getElementById('overAllocatedArea').style.display !== 'none') renderOverAllocatedTable();
+    if (document.getElementById('warehouse3dArea').style.display !== 'none' && window.Warehouse3D) Warehouse3D.refresh();
 }
 
 async function persistCurrentDataToCache() {
@@ -201,6 +205,7 @@ function changeSteelType(type) {
     if (document.getElementById('incomingArea').style.display !== 'none') showIncomingGrid();
     if (document.getElementById('transferArea').style.display !== 'none') showTransferGrid();
     if (document.getElementById('overAllocatedArea').style.display !== 'none') renderOverAllocatedTable();
+    if (document.getElementById('warehouse3dArea').style.display !== 'none' && window.Warehouse3D) Warehouse3D.refresh();
 }
 
 function populateProjectFilter() {
@@ -379,13 +384,21 @@ function renderDashboard() {
 // -------------------- ĐIỀU HƯỚNG SIDEBAR & PANEL --------------------
 function hideAllSidePanels() {
     document.getElementById('chartsArea').style.display = 'none';
+    if (window.Warehouse3D) Warehouse3D.pause();
     SIDE_PANEL_IDS.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
     });
 }
 
+function setMobileNavActive(key) {
+    document.querySelectorAll('#mobileBottomNav .mobile-nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-mnav') === key);
+    });
+}
+
 function showChartsView() {
+    if (window.Warehouse3D) Warehouse3D.pause();
     SIDE_PANEL_IDS.forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = 'none';
@@ -393,7 +406,8 @@ function showChartsView() {
     const chartArea = document.getElementById('chartsArea');
     chartArea.style.display = 'flex';
     setActiveSidebarItem(document.querySelector('.sidebar-item[data-panel="home"]'));
-    chartArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setMobileNavActive('home');
+    chartArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function showSidePanel(panelId, renderFn) {
@@ -418,9 +432,21 @@ function openOverAllocatedView() { showSidePanel('overAllocatedArea', renderOver
 function toggleZ93Area() { toggleSidePanel('z93Area', showZ93Grid); }
 function toggleIncomingArea() { toggleSidePanel('incomingArea', showIncomingGrid); }
 function toggleTransferArea() { toggleSidePanel('transferArea', showTransferGrid); }
+function toggleWarehouse3DArea() { toggleSidePanel('warehouse3dArea', () => { if (window.Warehouse3D) Warehouse3D.open(); }); }
 
-function toggleSidebar() { document.getElementById('wrapper').classList.toggle('toggled'); }
-function closeSidebarMobile() { if (window.innerWidth < 992) document.getElementById('wrapper').classList.remove('toggled'); }
+function toggleSidebar() {
+    const wrapper = document.getElementById('wrapper');
+    wrapper.classList.toggle('toggled');
+    if (window.innerWidth < 992) {
+        document.body.classList.toggle('sidebar-open-mobile', wrapper.classList.contains('toggled'));
+    }
+}
+function closeSidebarMobile() {
+    if (window.innerWidth < 992) {
+        document.getElementById('wrapper').classList.remove('toggled');
+        document.body.classList.remove('sidebar-open-mobile');
+    }
+}
 function setActiveSidebarItem(el) {
     document.querySelectorAll('.sidebar-item').forEach(item => item.classList.remove('active'));
     if (el) el.classList.add('active');
@@ -438,8 +464,11 @@ function toggleAreaFromSidebar(panelId, el) {
         case 'z93Area': toggleZ93Area(); break;
         case 'incomingArea': toggleIncomingArea(); break;
         case 'transferArea': toggleTransferArea(); break;
+        case 'warehouse3dArea': toggleWarehouse3DArea(); break;
     }
     setActiveSidebarItem(el);
+    if (panelId === 'progressArea' || panelId === 'warehouse3dArea') setMobileNavActive(panelId);
+    else setMobileNavActive('menu');
     closeSidebarMobile();
 }
 
