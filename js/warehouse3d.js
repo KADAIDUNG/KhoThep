@@ -29,7 +29,14 @@ window.Warehouse3D = (function () {
     let xrayMatchedBayIds = new Set();
     let highlightGroup = null;
     let sheetSliceGroup = null;
+    let sheetSliceBayId = null;
     let activeHighlightedStt = null;
+    let searchSliceGroup = null;
+    let searchSliceMat = null;
+    let selected3dThick = new Set();
+    let filterMatchedBayIds = new Set();
+    let filterMatchedRangesByBay = new Map();
+    let hasActive3dFilter = false;
     let inspectorTab = 'sheets'; // 'sheets' (Từng tờ STT 1->N) | 'layers' (Theo tầng mã + đảo tầng)
     let inspectorSttAsc = true;  // true: STT 1 (Đáy) -> Đỉnh | false: Đỉnh -> STT 1 (Đáy)
     let inspectorSheetLimit = 160;
@@ -848,10 +855,22 @@ window.Warehouse3D = (function () {
             controls = new THREE.OrbitControls(camera, renderer.domElement);
             controls.enableDamping = true;
             controls.dampingFactor = 0.07;
-            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            // Trượt chuột phải theo mặt phẳng mặt đất (XZ) thay vì kéo tụt trục Y xuống lòng đất
+            controls.screenSpacePanning = false;
+            controls.minPolarAngle = 0.02;
+            controls.maxPolarAngle = Math.PI / 2 - 0.08;
             controls.minDistance = 8;
             controls.maxDistance = 240;
             controls.target.set(0, 1.8, 16);
+            controls.addEventListener('start', () => {
+                camLerp = null;
+            });
+            controls.addEventListener('change', () => {
+                controls.target.x = Math.max(-75, Math.min(75, controls.target.x));
+                controls.target.y = Math.max(0.3, Math.min(16, controls.target.y));
+                controls.target.z = Math.max(-115, Math.min(115, controls.target.z));
+                if (camera.position.y < 0.9) camera.position.y = 0.9;
+            });
 
             const skyDome = createRealisticSkyDome();
             applySkyEnvReflections(skyDome);
@@ -939,6 +958,8 @@ window.Warehouse3D = (function () {
     }
 
     function clearExistingBays() {
+        clearSheetSliceHighlight(true);
+        clearSearchSliceHighlights();
         bayRecords.forEach(rec => { if (rec.group) scene.remove(rec.group); });
         bayRecords.clear();
         bayMeshes = [];
@@ -1494,6 +1515,7 @@ window.Warehouse3D = (function () {
         if (elWarn) elWarn.textContent = cntWarn;
         if (elDanger) elDanger.textContent = cntDanger;
 
+        applyFilters('REBUILD', false);
         applyXrayStyle();
     }
 
@@ -1576,17 +1598,95 @@ window.Warehouse3D = (function () {
     const W3D_TIER_COLORS = ['#38bdf8', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#fb923c', '#60a5fa', '#facc15', '#4ade80', '#e879f9', '#2dd4bf', '#f87171'];
     let sheetSliceMat = null;
 
-    function clearSheetSliceHighlight() {
+    function clearSheetSliceHighlight(skipRestoreSearchSlices = false) {
+        const hadSheetSlice = Boolean(sheetSliceGroup);
         if (sheetSliceGroup && scene) {
             scene.remove(sheetSliceGroup);
         }
         sheetSliceGroup = null;
+        sheetSliceBayId = null;
         activeHighlightedStt = null;
+        if (!skipRestoreSearchSlices && hadSheetSlice && hasActive3dFilter) {
+            renderSearchSlicesIn3D();
+        }
+    }
+
+    function clearSearchSliceHighlights() {
+        if (searchSliceGroup && scene) {
+            scene.remove(searchSliceGroup);
+        }
+        searchSliceGroup = null;
+        searchSliceMat = null;
+    }
+
+    function isSttInFilteredRanges(bayId, stt) {
+        const ranges = filterMatchedRangesByBay.get(bayId);
+        if (!ranges || ranges.length === 0) return false;
+        return ranges.some(r => stt >= r.sttStart && stt <= r.sttEnd);
+    }
+
+    function isTierInFilteredRanges(bayId, tier) {
+        const ranges = filterMatchedRangesByBay.get(bayId);
+        if (!ranges || ranges.length === 0 || !tier) return false;
+        return ranges.some(r => !(tier.sttEnd < r.sttStart || tier.sttStart > r.sttEnd));
+    }
+
+    // Vẽ lát sáng 3D vàng kim + viền trắng đúng vị trí các tấm/tầng thép khớp bộ lọc tìm kiếm (giống hệt khi click vào tấm thép)
+    function renderSearchSlicesIn3D() {
+        clearSearchSliceHighlights();
+        if (!scene || !hasActive3dFilter || filterMatchedRangesByBay.size === 0) return;
+
+        searchSliceGroup = new THREE.Group();
+        searchSliceMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.62, depthTest: true });
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff });
+
+        filterMatchedRangesByBay.forEach((ranges, bayId) => {
+            // Nếu người dùng đang trỏ/click soi riêng 1 tờ đơn lẻ trên đúng ô này thì nhường cho sheetSliceGroup hiển thị tờ đó
+            if (sheetSliceBayId && sheetSliceBayId === bayId && sheetSliceGroup) return;
+            const rec = bayRecords.get(bayId);
+            if (!rec || !ranges || ranges.length === 0) return;
+
+            if (rec.zone === 'REMAIN' || !rec.stackSpec || !rec.stackSpec.tiers || rec.stackSpec.tiers.length === 0) {
+                const glowGeo = new THREE.BoxGeometry(rec.w * 0.88, 0.44, rec.d * 0.72);
+                const sub = new THREE.Group();
+                sub.position.set(rec.x, 0.36, rec.z);
+                sub.add(new THREE.Mesh(glowGeo, searchSliceMat));
+                sub.add(new THREE.LineSegments(new THREE.EdgesGeometry(glowGeo), edgeMat));
+                searchSliceGroup.add(sub);
+                return;
+            }
+
+            ranges.forEach(rng => {
+                const tier = rng.tier;
+                if (!tier || tier.renderYStart === undefined || tier.renderYEnd === undefined) return;
+                const y0 = tier.renderYStart;
+                const y1 = tier.renderYEnd;
+                const sliceH = Math.max(0.024, y1 - y0);
+                const sliceCenterY = (y0 + y1) / 2;
+                const sw = (tier.drawW || (rec.w * 0.8)) + 0.08;
+                const sl = (tier.drawL || (rec.d * 0.85)) + 0.08;
+                const sz = tier.tierZ || 0;
+
+                const glowGeo = new THREE.BoxGeometry(sw, sliceH, sl);
+                const sub = new THREE.Group();
+                sub.position.set(rec.x, sliceCenterY, rec.z + sz);
+                sub.add(new THREE.Mesh(glowGeo, searchSliceMat));
+                sub.add(new THREE.LineSegments(new THREE.EdgesGeometry(glowGeo), edgeMat));
+                searchSliceGroup.add(sub);
+            });
+        });
+
+        scene.add(searchSliceGroup);
     }
 
     // Tô sáng lát cắt 3D màu vàng kim đúng vị trí tờ thép STT #k (hoặc tầng STT #start..#end) ngay trong chồng 3D!
-    function highlightSheetIn3D(bayId, sttStart, sttEnd) {
-        clearSheetSliceHighlight();
+    function highlightSheetIn3D(bayId, sttStart, sttEnd, dismissFlash = false) {
+        if (dismissFlash && (xrayMatchedBayIds.size > 0 || highlightGroup)) {
+            xrayMatchedBayIds.clear();
+            clearHighlightPin();
+            applyXrayStyle();
+        }
+        clearSheetSliceHighlight(true);
         if (!scene || !bayId) return;
         const rec = bayRecords.get(bayId);
         if (!rec || !rec.stackSpec || !rec.stackSpec.tiers || rec.stackSpec.tiers.length === 0) return;
@@ -1620,7 +1720,11 @@ window.Warehouse3D = (function () {
         sheetSliceGroup.add(glowMesh);
         sheetSliceGroup.add(glowEdge);
         scene.add(sheetSliceGroup);
+        sheetSliceBayId = bayId;
         activeHighlightedStt = sttStart;
+        if (hasActive3dFilter) {
+            renderSearchSlicesIn3D();
+        }
     }
 
     function setInspectorTab(tab) {
@@ -1642,7 +1746,7 @@ window.Warehouse3D = (function () {
         if (!rec) return;
         const num = parseInt(inspectorSttFilter, 10);
         if (!isNaN(num) && num >= 1 && rec.stackSpec && num <= rec.stackSpec.totalPlates) {
-            highlightSheetIn3D(rec.id, num, num);
+            highlightSheetIn3D(rec.id, num, num, true);
         } else {
             clearSheetSliceHighlight();
         }
@@ -1688,9 +1792,65 @@ window.Warehouse3D = (function () {
         const spec = rec.stackSpec || computeRealStackSpec(rec.items || []);
         let html = '';
 
+        // Gom nhóm tổng số lượng theo từng loại thép (Mã VT + Độ dày + Quy cách + Dự án) kể cả khi xếp xen kẽ nhiều tầng
+        const typeSummaryMap = new Map();
+        const tierColorByIdx = [];
+        if (spec && Array.isArray(spec.tiers)) {
+            spec.tiers.forEach((t, ti) => {
+                const codeStr = String(t.item.code || '').trim();
+                const batchStr = String(t.item.batch || '').trim();
+                const projStr = String(t.item.project || '').trim();
+                const tKey = `${codeStr.toUpperCase()}|${t.thickMm}|${batchStr.toUpperCase()}|${projStr.toUpperCase()}`;
+                if (!typeSummaryMap.has(tKey)) {
+                    const color = W3D_TIER_COLORS[typeSummaryMap.size % W3D_TIER_COLORS.length];
+                    typeSummaryMap.set(tKey, {
+                        key: tKey,
+                        code: codeStr || '-',
+                        name: t.item.name || '',
+                        batch: batchStr,
+                        project: projStr,
+                        thickMm: t.thickMm,
+                        plates: 0,
+                        tiersCount: 0,
+                        firstStt: t.sttStart,
+                        lastStt: t.sttEnd,
+                        color
+                    });
+                }
+                const entry = typeSummaryMap.get(tKey);
+                entry.plates += (t.plates || 0);
+                entry.tiersCount += 1;
+                entry.lastStt = t.sttEnd;
+                tierColorByIdx[ti] = entry.color;
+            });
+        }
+        const typeSummaryList = Array.from(typeSummaryMap.values());
+
         if ((rec.zone === 'TAM' || rec.zone === 'TAM_LEFT') && spec && spec.totalHeightM > 0) {
             const hInfo = spec.heat || getStackHeatInfo(spec.rawHeightM);
             const rawH = spec.rawHeightM || spec.totalHeightM;
+            const perTypeHtml = typeSummaryList.length > 0
+                ? `<div class="mt-2 pt-2" style="border-top:1px dashed rgba(148,163,184,0.28);">
+                    <div class="text-secondary fw-bold mb-1" style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.03em;">
+                        <i class="fa-solid fa-calculator text-warning me-1"></i>Tổng số lượng mỗi loại (${typeSummaryList.length} loại):
+                    </div>
+                    <div class="d-flex flex-column gap-1">
+                        ${typeSummaryList.map(tp => `
+                            <div class="d-flex justify-content-between align-items-center px-2 py-1 rounded-2" style="background:rgba(30,41,59,0.75); border-left:3px solid ${tp.color}; font-size:0.73rem;">
+                                <span class="text-light text-truncate me-2" title="${escapeHtml(tp.code)} · ${escapeHtml(tp.name)}${tp.project ? ` [${escapeHtml(tp.project)}]` : ''} (${escapeHtml(tp.batch || '-')})">
+                                    <strong class="text-white">${escapeHtml(tp.code)}</strong>
+                                    <span class="text-warning fw-bold ms-1">${tp.thickMm}mm</span>
+                                    ${tp.project ? `<span class="w3d-proj-tag ms-1">${escapeHtml(tp.project)}</span>` : ''}
+                                    ${tp.batch ? `<small class="text-secondary ms-1">(${escapeHtml(tp.batch)})</small>` : ''}
+                                    ${tp.tiersCount > 1 ? `<small class="text-info ms-1">· ${tp.tiersCount} tầng</small>` : ''}
+                                </span>
+                                <span class="badge fw-bold" style="background:rgba(250,204,21,0.16); color:#fde047; border:1px solid rgba(250,204,21,0.38); font-size:0.72rem;">${fmt(tp.plates)} tờ</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>`
+                : '';
+
             html += `<div class="px-2 py-2 mb-2 rounded-2" style="background:rgba(15,23,42,0.75); border:1px solid rgba(148,163,184,0.3); font-size:0.75rem;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-info"><i class="fa-solid fa-ruler-vertical me-1"></i>Cao thực tế: <strong class="text-white">${rawH.toFixed(2)}m</strong> <small class="opacity-75">/ 2.5m</small></span>
@@ -1700,6 +1860,7 @@ window.Warehouse3D = (function () {
                     <span><i class="fa-solid fa-layer-group me-1"></i>Độ dày: <strong>${escapeHtml(spec.thicknessSummary)}</strong></span>
                     <span class="text-light">Tổng: <strong>${spec.totalPlates} tờ</strong> <small class="text-secondary">(STT 1→${spec.totalPlates})</small></span>
                 </div>
+                ${perTypeHtml}
             </div>`;
         }
 
@@ -1731,12 +1892,12 @@ window.Warehouse3D = (function () {
             <div class="w3d-xsec-bar">
                 ${spec.tiers.map((t, ti) => {
                     const pct = Math.max(minSegPct, (t.heightM / totalH) * 100);
-                    const col = W3D_TIER_COLORS[ti % W3D_TIER_COLORS.length];
+                    const col = tierColorByIdx[ti] || W3D_TIER_COLORS[ti % W3D_TIER_COLORS.length];
                     const rng = t.sttStart === t.sttEnd ? `#${t.sttStart}` : `#${t.sttStart}–${t.sttEnd}`;
                     return `<div class="w3d-xsec-seg" style="flex:0 0 ${pct.toFixed(2)}%; --seg:${col};"
                         title="STT ${rng} · ${escapeHtml(t.item.code)} · ${t.thickMm}mm × ${t.plates} tờ"
                         onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd})"
-                        onclick="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd})">
+                        onclick="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd}, true)">
                         <span class="w3d-xsec-lbl">${rng} · ${t.thickMm}mm</span>
                     </div>`;
                 }).join('')}
@@ -1744,10 +1905,10 @@ window.Warehouse3D = (function () {
             <div class="w3d-xsec-legend">
                 ${[...spec.tiers].reverse().map((t) => {
                     const ti = spec.tiers.indexOf(t);
-                    const col = W3D_TIER_COLORS[ti % W3D_TIER_COLORS.length];
+                    const col = tierColorByIdx[ti] || W3D_TIER_COLORS[ti % W3D_TIER_COLORS.length];
                     const rng = t.sttStart === t.sttEnd ? `#${t.sttStart}` : `#${t.sttStart}–${t.sttEnd}`;
-                    return `<div class="w3d-xsec-leg-row" onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd})">
-                        <i style="background:${col}"></i><b>${rng}</b><span>${escapeHtml(t.item.code)} · ${t.thickMm}mm</span>
+                    return `<div class="w3d-xsec-leg-row" onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd})" onclick="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${t.sttStart}, ${t.sttEnd}, true)">
+                        <i style="background:${col}"></i><b>${rng}</b><span title="${escapeHtml(t.item.name || '')}${t.item.project ? ` [${escapeHtml(t.item.project)}]` : ''}">${escapeHtml(t.item.code)} · ${t.thickMm}mm${t.item.project ? ` · <strong class="text-info fw-semibold">${escapeHtml(t.item.project)}</strong>` : ''}</span><em class="w3d-xsec-qty">${fmt(t.plates)} tờ</em>
                     </div>`;
                 }).join('')}
             </div>
@@ -1805,7 +1966,8 @@ window.Warehouse3D = (function () {
                     const isBottom = sh.stt === 1;
                     const isTop = sh.stt === spec.totalPlates;
                     const isMatchedCode = focusedCode && String(sh.it.code || '').trim().toUpperCase() === String(focusedCode).trim().toUpperCase();
-                    const isActive = activeHighlightedStt === sh.stt || isMatchedCode;
+                    const isMatchedFilter = isSttInFilteredRanges(rec.id, sh.stt);
+                    const isActive = activeHighlightedStt === sh.stt || isMatchedCode || isMatchedFilter;
                     const posBadge = isBottom
                         ? `<span class="badge bg-warning text-dark ms-1" style="font-size:0.64rem;">ĐÁY CHỒNG (Dưới cùng)</span>`
                         : (isTop ? `<span class="badge bg-success ms-1" style="font-size:0.64rem;">ĐỈNH (Lấy ngay)</span>` : '');
@@ -1813,15 +1975,19 @@ window.Warehouse3D = (function () {
                         ? `<span class="text-success fw-bold">Lấy ngay</span>`
                         : `<span class="text-secondary">Đè trên: <strong class="text-light">${sh.above} tờ</strong></span>`;
                     const rowCls = `w3d-sheet-row ${isActive ? 'is-active-stt' : ''}`;
-                    const tierCol = W3D_TIER_COLORS[spec.tiers.indexOf(sh.tier) % W3D_TIER_COLORS.length];
-                    return `<div class="${rowCls}" style="--seg:${tierCol};" onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${sh.stt}, ${sh.stt})" onclick="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${sh.stt}, ${sh.stt})">
+                    const tierIdx = spec.tiers.indexOf(sh.tier);
+                    const tierCol = tierColorByIdx[tierIdx] || W3D_TIER_COLORS[tierIdx % W3D_TIER_COLORS.length];
+                    return `<div class="${rowCls}" style="--seg:${tierCol};" onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${sh.stt}, ${sh.stt})" onclick="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${sh.stt}, ${sh.stt}, true)">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div>
                                 <span class="badge bg-primary fw-bold">STT #${sh.stt}</span>${posBadge}
                             </div>
                             <span class="badge bg-dark border border-secondary">${escapeHtml(sh.it.code)}</span>
                         </div>
-                        <div class="fw-bold text-info" style="font-size:0.78rem;">${escapeHtml(sh.it.name)}</div>
+                        <div class="fw-bold text-info d-flex align-items-center flex-wrap gap-1" style="font-size:0.78rem;">
+                            <span>${escapeHtml(sh.it.name)}</span>
+                            ${sh.it.project ? `<span class="w3d-proj-tag">${escapeHtml(sh.it.project)}</span>` : ''}
+                        </div>
                         <div class="d-flex justify-content-between align-items-center mt-1" style="font-size:0.71rem; color:#cbd5e1;">
                             <span>${sh.tier.thickMm}mm × ${sh.tier.widthM}m × ${sh.tier.lengthM}m · <span class="text-warning">${escapeHtml(sh.it.batch || '-')}</span></span>
                             ${craneHint}
@@ -1845,14 +2011,15 @@ window.Warehouse3D = (function () {
             html += orderedTiers.map(tier => {
                 const it = tier.item;
                 const idx = tier.itemIdx;
-                const isFound = focusedCode && String(it.code || '').trim().toUpperCase() === String(focusedCode).trim().toUpperCase();
+                const isFound = (focusedCode && String(it.code || '').trim().toUpperCase() === String(focusedCode).trim().toUpperCase()) || isTierInFilteredRanges(rec.id, tier);
                 const sttText = tier.sttStart === tier.sttEnd ? `STT #${tier.sttStart}` : `STT #${tier.sttStart} → #${tier.sttEnd}`;
                 const posTag = tier.sttStart === 1
                     ? ' <span class="badge bg-warning text-dark" style="font-size:0.64rem;">Đáy</span>'
                     : (tier.sttEnd === spec.totalPlates ? ' <span class="badge bg-success" style="font-size:0.64rem;">Đỉnh</span>' : '');
                 const canMoveDown = idx > 0; // Đưa xuống gần STT #1 hơn
                 const canMoveUp = idx < rec.items.length - 1; // Đưa lên gần đỉnh chồng hơn
-                const tierCol = W3D_TIER_COLORS[spec.tiers.indexOf(tier) % W3D_TIER_COLORS.length];
+                const tierIdx = spec.tiers.indexOf(tier);
+                const tierCol = tierColorByIdx[tierIdx] || W3D_TIER_COLORS[tierIdx % W3D_TIER_COLORS.length];
                 return `<div class="w3d-item-card ${isFound ? 'is-found' : ''}" style="border-left-color:${tierCol};" onmouseenter="Warehouse3D.highlightSheetIn3D('${escapeJsStr(rec.id)}', ${tier.sttStart}, ${tier.sttEnd})">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <div>
@@ -1913,19 +2080,49 @@ window.Warehouse3D = (function () {
         sel.innerHTML = locs.map(l => `<option value="${escapeHtml(l)}" ${l === selectedLoc ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
     }
 
+    function formatMasterSelectOption(state) {
+        if (!state.id || !state.element) return state.text;
+        const el = state.element;
+        const code = el.getAttribute('data-code') || '';
+        const name = el.getAttribute('data-name') || '';
+        const proj = el.getAttribute('data-proj') || '';
+        const batch = el.getAttribute('data-batch') || '-';
+        const projHtml = proj ? ` <span class="w3d-opt-proj">${escapeHtml(proj)}</span>` : '';
+        const html = `<span class="w3d-opt-row"><strong class="w3d-opt-code">${escapeHtml(code)}</strong> <span class="w3d-opt-sep">|</span> <span class="w3d-opt-name">${escapeHtml(name)}</span>${projHtml} <span class="w3d-opt-batch">(${escapeHtml(batch)})</span></span>`;
+        return window.jQuery ? window.jQuery(html) : state.text;
+    }
+
+    function buildMasterOptionTag(m, idx) {
+        const code = String(m.code || '').trim();
+        const name = String(m.name || '').trim();
+        const proj = String(m.project || '').trim();
+        const batch = String(m.batch || '-').trim() || '-';
+        const projPlain = proj ? ` [${escapeHtml(proj)}]` : '';
+        return `<option value="${idx}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(name)}" data-proj="${escapeHtml(proj)}" data-batch="${escapeHtml(batch)}">${escapeHtml(code)} | ${escapeHtml(name)}${projPlain} (${escapeHtml(batch)})</option>`;
+    }
+
     function populateMasterSelect() {
         const sel = document.getElementById('bayAllocMasterSelect');
         if (!sel) return;
         const list = (typeof masterItemsData !== 'undefined' && Array.isArray(masterItemsData)) ? masterItemsData : [];
-        let html = '<option value="">-- Gõ tìm Mã VT / Tên thép... --</option>';
+        const seen = new Set();
+        let html = '<option value="">-- Gõ tìm Mã VT / Tên thép / Dự án... --</option>';
         list.forEach((m, i) => {
-            html += `<option value="${i}">${escapeHtml(m.code)} | ${escapeHtml(m.name)} (${escapeHtml(m.batch || '-')})</option>`;
+            const k = seqTypeKey(m);
+            if (seen.has(k)) return;
+            seen.add(k);
+            html += buildMasterOptionTag(m, i);
         });
         sel.innerHTML = html;
         if (window.jQuery && $.fn.select2) {
             const $sel = $(sel);
             if ($sel.hasClass('select2-hidden-accessible')) $sel.select2('destroy');
-            $sel.select2({ dropdownParent: $('#bayAllocateModal'), width: '100%' });
+            $sel.select2({
+                dropdownParent: $('#bayAllocateModal'),
+                width: '100%',
+                templateResult: formatMasterSelectOption,
+                templateSelection: formatMasterSelectOption
+            });
         }
     }
 
@@ -2283,6 +2480,7 @@ window.Warehouse3D = (function () {
 
         bayRecords.forEach(rec => {
             const isMatched = xrayMatchedBayIds.has(rec.id);
+            const isFilterHit = filterMatchedBayIds.has(rec.id);
             const isSel = rec.id === selectedBayId;
             const isHover = rec.id === hoveredBayId;
 
@@ -2306,9 +2504,9 @@ window.Warehouse3D = (function () {
                 });
             }
 
-            if (isSel || isMatched) {
+            if (isSel || isMatched || isFilterHit) {
                 rec.rimMesh.material.color.setHex(0xfacc15);
-                rec.rimMesh.material.opacity = 1;
+                rec.rimMesh.material.opacity = (isSel || isMatched) ? 1 : 0.78;
             } else if (isHover) {
                 rec.rimMesh.material.color.setHex(0xffffff);
                 rec.rimMesh.material.opacity = 0.8;
@@ -2318,11 +2516,31 @@ window.Warehouse3D = (function () {
         });
     }
 
-    function selectBay(bayId) {
+    function selectBay(bayId, clickedStt = null) {
+        if (selectedBayId && selectedBayId !== bayId) {
+            focusedCode = null;
+        }
         selectedBayId = bayId;
+        // Khi đã focus xong và bấm trực tiếp vào chồng thép / ô bãi -> tắt nháy vàng X-Ray & kim cương định vị, trả lại màu thép thật
+        if (xrayMatchedBayIds.size > 0 || highlightGroup) {
+            xrayMatchedBayIds.clear();
+            clearHighlightPin();
+        }
+        const resBox = document.getElementById('hud3dSearchResults');
+        if (resBox) resBox.style.display = 'none';
+
+        if (clickedStt !== null && clickedStt !== undefined) {
+            highlightSheetIn3D(bayId, clickedStt, clickedStt);
+        } else {
+            clearSheetSliceHighlight();
+        }
+
         highlightActiveLocationChip(bayId);
         const rec = bayRecords.get(bayId);
-        if (!rec) return;
+        if (!rec) {
+            applyXrayStyle();
+            return;
+        }
         renderInspector(rec);
         applyXrayStyle();
     }
@@ -2354,83 +2572,352 @@ window.Warehouse3D = (function () {
         }
     }
 
-    function setSearch(q) {
-        searchQuery = q || '';
+    function buildCodeCategoryMap() {
+        const map = new Map();
+        if (typeof rawInvData !== 'undefined' && Array.isArray(rawInvData)) {
+            rawInvData.forEach(r => {
+                if (r.code && r.category) {
+                    const c = String(r.code).trim().toUpperCase();
+                    if (!map.has(c)) map.set(c, String(r.category).trim());
+                }
+            });
+        }
+        return map;
+    }
+
+    function getBayRowGroupLabel(bayId) {
+        const id = String(bayId || '').toUpperCase();
+        if (id === 'REMAIN') return 'Khu Remain';
+        if (id.startsWith('A1-')) return 'Dãy A1 (Phải)';
+        if (id.startsWith('A2-')) return 'Dãy A2 (Phải)';
+        if (id.startsWith('B2-')) return 'Dãy B2 (Trái)';
+        if (id.startsWith('B-')) return 'Dãy B (Trái)';
+        return 'Bãi Phụ';
+    }
+
+    function getItemThickLabel(it) {
+        if (!it || !it.name) return '';
+        if (typeof extractThickness === 'function') {
+            const ex = extractThickness(it.name);
+            if (ex) return ex;
+        }
+        const mm = parsePlateThicknessMm(it.name);
+        return mm > 0 ? `${mm}mm` : '';
+    }
+
+    function update3dThickDropdownLabel() {
+        const btn = document.getElementById('btn3dThick');
+        if (!btn) return;
+        btn.innerHTML = selected3dThick.size === 0 ? '-- Tất cả --' : `Đã chọn (${selected3dThick.size})`;
+    }
+
+    function toggleThickFilter(cb) {
+        if (!cb) return;
+        if (cb.checked) selected3dThick.add(cb.value);
+        else selected3dThick.delete(cb.value);
+        update3dThickDropdownLabel();
+        applyFilters('THICK', true);
+    }
+
+    function toggleAllThickFilter(source) {
+        const isChecked = Boolean(source && source.checked);
+        document.querySelectorAll('.chk-thick-3d').forEach(cb => {
+            cb.checked = isChecked;
+            if (isChecked) selected3dThick.add(cb.value);
+            else selected3dThick.delete(cb.value);
+        });
+        update3dThickDropdownLabel();
+        applyFilters('THICK', true);
+    }
+
+    function focusFilteredBay(bayId) {
+        const rec = bayRecords.get(bayId);
+        if (!rec) {
+            if (otherZonesMap.has(normalizeLocKey(bayId))) {
+                inspectExternalZone(normalizeLocKey(bayId), null);
+            }
+            return;
+        }
+        autoRotate = false;
+        const rotBtn = document.getElementById('btn3dAutoRotate');
+        if (rotBtn) rotBtn.classList.remove('active');
+
+        xrayMatchedBayIds.clear();
+        clearHighlightPin();
+        clearSheetSliceHighlight(true);
+        selectedBayId = bayId;
+        highlightActiveLocationChip(bayId);
+        document.querySelectorAll('#w3dFilterSummary .w3d-match-chip').forEach(btn => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-bay') === bayId);
+        });
+        renderSearchSlicesIn3D();
+        renderInspector(rec);
+        applyXrayStyle();
+
+        const ranges = filterMatchedRangesByBay.get(bayId) || [];
+        let targetY = Math.max(0.8, rec.stackHeight * 0.5);
+        if (ranges.length > 0 && ranges[0].tier && ranges[0].tier.renderYStart !== undefined) {
+            const minY = Math.min(...ranges.map(r => r.tier.renderYStart || 0));
+            const maxY = Math.max(...ranges.map(r => r.tier.renderYEnd || rec.stackHeight));
+            targetY = Math.max(0.5, (minY + maxY) / 2);
+        }
+        flyTo(rec.x + 14, 12.5, rec.z + 15, rec.x + 3.5, targetY, rec.z);
+    }
+
+    function applyFilters(source = 'OTHER', shouldAutoFly = true) {
+        if (window._updatingSelect2) return;
+        const searchEl = document.getElementById('search3D');
+        const catEl = document.getElementById('filter3dCategory');
+        const batchEl = document.getElementById('filter3dBatch');
+        const projEl = document.getElementById('filter3dProject');
         const clearBtn = document.getElementById('hud3dSearchClear');
-        const resBox = document.getElementById('hud3dSearchResults');
+        const summaryEl = document.getElementById('w3dFilterSummary');
+
+        searchQuery = searchEl ? searchEl.value : (searchQuery || '');
         const normQ = stripAccents(searchQuery).trim();
+        const catVal = catEl ? (catEl.value || 'ALL') : 'ALL';
+        const batchVal = batchEl ? (batchEl.value || 'ALL') : 'ALL';
+        const projVal = projEl ? (projEl.value || 'ALL') : 'ALL';
 
-        if (clearBtn) clearBtn.style.display = normQ ? 'flex' : 'none';
+        const codeCatMap = buildCodeCategoryMap();
+        const allYardEntries = [];
+        bayRecords.forEach(rec => {
+            const rowGroup = getBayRowGroupLabel(rec.id);
+            (rec.items || []).forEach(it => {
+                const q = parseFloat(it.qty) || 0;
+                if (q <= 0) return;
+                const codeUp = String(it.code || '').trim().toUpperCase();
+                const zmmCat = String(it.category || codeCatMap.get(codeUp) || '10000-Thép tấm').trim();
+                const thick = getItemThickLabel(it);
+                const batch = String(it.batch || '').trim();
+                const project = String(it.project || '').trim();
+                allYardEntries.push({ bayId: rec.id, label: rec.label, rowGroup, zmmCat, thick, batch, project, it });
+            });
+        });
+        otherZonesMap.forEach((items, zoneKey) => {
+            (items || []).forEach(it => {
+                const q = parseFloat(it.qty) || 0;
+                if (q <= 0) return;
+                const codeUp = String(it.code || '').trim().toUpperCase();
+                const zmmCat = String(it.category || codeCatMap.get(codeUp) || '10000-Thép tấm').trim();
+                const thick = getItemThickLabel(it);
+                const batch = String(it.batch || '').trim();
+                const project = String(it.project || '').trim();
+                allYardEntries.push({ bayId: zoneKey, label: zoneKey, rowGroup: 'Bãi Phụ', zmmCat, thick, batch, project, it });
+            });
+        });
 
-        if (!normQ) {
+        const matchTextFn = (label, it) => {
+            if (!normQ) return true;
+            const hay = stripAccents(`${label} ${it.code || ''} ${it.name || ''} ${it.batch || ''} ${it.project || ''}`);
+            return hay.includes(normQ);
+        };
+        const matchCatFn = (rowGroup, zmmCat, cVal) => cVal === 'ALL' || zmmCat === cVal || rowGroup === cVal;
+        const matchThickFn = (thick) => selected3dThick.size === 0 || (thick && selected3dThick.has(thick));
+        const matchBatchFn = (batch, bVal) => bVal === 'ALL' || batch === bVal;
+        const matchProjFn = (proj, pVal) => pVal === 'ALL' || proj === pVal;
+
+        const catOpts = new Set();
+        const batchOpts = new Set();
+        const projOpts = new Set();
+        const thickOpts = new Set();
+        if (catVal !== 'ALL') catOpts.add(catVal);
+        if (batchVal !== 'ALL') batchOpts.add(batchVal);
+        if (projVal !== 'ALL') projOpts.add(projVal);
+        selected3dThick.forEach(t => thickOpts.add(t));
+
+        allYardEntries.forEach(e => {
+            if (!matchTextFn(e.label, e.it)) return;
+            if (matchBatchFn(e.batch, batchVal) && matchProjFn(e.project, projVal) && matchThickFn(e.thick)) {
+                if (e.zmmCat) catOpts.add(e.zmmCat);
+                if (e.rowGroup) catOpts.add(e.rowGroup);
+            }
+            if (matchCatFn(e.rowGroup, e.zmmCat, catVal) && matchProjFn(e.project, projVal) && matchThickFn(e.thick)) {
+                if (e.batch) batchOpts.add(e.batch);
+            }
+            if (matchCatFn(e.rowGroup, e.zmmCat, catVal) && matchBatchFn(e.batch, batchVal) && matchThickFn(e.thick)) {
+                if (e.project) projOpts.add(e.project);
+            }
+            if (matchCatFn(e.rowGroup, e.zmmCat, catVal) && matchBatchFn(e.batch, batchVal) && matchProjFn(e.project, projVal)) {
+                if (e.thick) thickOpts.add(e.thick);
+            }
+        });
+
+        if (typeof updateSelect2Options === 'function') {
+            if (catEl) updateSelect2Options('filter3dCategory', catOpts, catVal);
+            if (batchEl) updateSelect2Options('filter3dBatch', batchOpts, batchVal);
+            if (projEl) updateSelect2Options('filter3dProject', projOpts, projVal);
+        }
+
+        const effCat = catEl ? (catEl.value || 'ALL') : 'ALL';
+        const effBatch = batchEl ? (batchEl.value || 'ALL') : 'ALL';
+        const effProj = projEl ? (projEl.value || 'ALL') : 'ALL';
+
+        if (source !== 'THICK') {
+            const menuEl = document.getElementById('menu3dThick');
+            if (menuEl) {
+                const thickArr = Array.from(thickOpts).sort((a, b) => parseFloat(a) - parseFloat(b));
+                let thickHtml = `<li><div class="form-check custom-check px-3 py-2 border-bottom bg-light"><input class="form-check-input border-secondary shadow-sm" type="checkbox" id="chk-thick-3d-all" onchange="Warehouse3D.toggleAllThickFilter(this)"><label class="form-check-label w-100 fw-bold text-danger" style="cursor:pointer;" for="chk-thick-3d-all"><i class="fa-solid fa-check-double me-1"></i>Chọn / Bỏ chọn Tất cả</label></div></li>`;
+                thickArr.forEach(t => {
+                    const safeId = t.replace(/[^a-zA-Z0-9_-]/g, '_');
+                    const isChecked = selected3dThick.has(t) ? 'checked' : '';
+                    thickHtml += `<li><div class="form-check custom-check px-4 py-2 border-bottom"><input class="form-check-input shadow-sm chk-thick-3d border-warning" type="checkbox" value="${escapeHtml(t)}" id="chk-thick-3d-${safeId}" onchange="Warehouse3D.toggleThickFilter(this)" ${isChecked}><label class="form-check-label w-100 text-dark fw-bold" style="cursor:pointer;" for="chk-thick-3d-${safeId}">${escapeHtml(t)}</label></div></li>`;
+                });
+                menuEl.innerHTML = thickHtml;
+                update3dThickDropdownLabel();
+            }
+        }
+
+        hasActive3dFilter = Boolean(normQ) || effCat !== 'ALL' || selected3dThick.size > 0 || effBatch !== 'ALL' || effProj !== 'ALL';
+        if (clearBtn) clearBtn.style.display = hasActive3dFilter ? 'flex' : 'none';
+
+        // Khi tìm kiếm/lọc -> KHÔNG nháy vàng nguyên cả chồng thép, mà chỉ làm sáng đúng tấm/tầng thép khớp điều kiện như khi click vào!
+        xrayMatchedBayIds.clear();
+        clearHighlightPin();
+        if (source !== 'REBUILD') {
+            clearSheetSliceHighlight(true);
+        }
+
+        filterMatchedBayIds.clear();
+        filterMatchedRangesByBay.clear();
+
+        if (!hasActive3dFilter) {
             focusedCode = null;
-            xrayMatchedBayIds.clear();
-            clearHighlightPin();
-            if (resBox) resBox.style.display = 'none';
+            clearSearchSliceHighlights();
+            if (summaryEl) summaryEl.style.display = 'none';
+            if (selectedBayId && bayRecords.has(selectedBayId) && source !== 'REBUILD') {
+                renderInspector(bayRecords.get(selectedBayId));
+            }
             applyXrayStyle();
             return;
         }
 
-        const hits = [];
-        const matchedBays = new Set();
+        let totalMatchedPlates = 0;
+        const bayChipSummaries = [];
 
         bayRecords.forEach(rec => {
-            if (stripAccents(rec.label).includes(normQ)) {
-                matchedBays.add(rec.id);
-                if (rec.items.length === 0) {
-                    hits.push({ bayId: rec.id, code: rec.label, name: 'Vị trí trên kho (đang trống)', qty: 0, batch: '' });
-                }
+            const rowGroup = getBayRowGroupLabel(rec.id);
+            const matchedRanges = [];
+            let bayMatchedPlates = 0;
+
+            if (rec.stackSpec && Array.isArray(rec.stackSpec.tiers) && rec.stackSpec.tiers.length > 0) {
+                rec.stackSpec.tiers.forEach(tier => {
+                    const it = tier.item || {};
+                    const codeUp = String(it.code || '').trim().toUpperCase();
+                    const zmmCat = String(it.category || codeCatMap.get(codeUp) || '10000-Thép tấm').trim();
+                    const thick = getItemThickLabel(it);
+                    const batch = String(it.batch || '').trim();
+                    const proj = String(it.project || '').trim();
+
+                    if (
+                        matchTextFn(rec.label, it) &&
+                        matchCatFn(rowGroup, zmmCat, effCat) &&
+                        matchThickFn(thick) &&
+                        matchBatchFn(batch, effBatch) &&
+                        matchProjFn(proj, effProj)
+                    ) {
+                        matchedRanges.push({ sttStart: tier.sttStart, sttEnd: tier.sttEnd, plates: tier.plates, tier });
+                        bayMatchedPlates += (tier.plates || 0);
+                    }
+                });
             }
-            rec.items.forEach(it => {
-                const hay = stripAccents(`${rec.label} ${it.code} ${it.name} ${it.batch} ${it.project}`);
-                if (hay.includes(normQ)) {
-                    matchedBays.add(rec.id);
-                    hits.push({ bayId: rec.id, code: it.code, name: it.name, qty: it.qty, batch: it.batch });
-                }
-            });
+
+            if (matchedRanges.length > 0) {
+                filterMatchedBayIds.add(rec.id);
+                filterMatchedRangesByBay.set(rec.id, matchedRanges);
+                totalMatchedPlates += bayMatchedPlates;
+                const rngTxt = matchedRanges.slice(0, 3).map(r => r.sttStart === r.sttEnd ? `#${r.sttStart}` : `#${r.sttStart}–${r.sttEnd}`).join(', ') + (matchedRanges.length > 3 ? '…' : '');
+                bayChipSummaries.push({ bayId: rec.id, label: rec.label, rngTxt, plates: bayMatchedPlates, isEmpty: false });
+            } else if (
+                normQ &&
+                stripAccents(rec.label).includes(normQ) &&
+                matchCatFn(rowGroup, '', effCat) &&
+                selected3dThick.size === 0 &&
+                effBatch === 'ALL' &&
+                effProj === 'ALL'
+            ) {
+                filterMatchedBayIds.add(rec.id);
+                bayChipSummaries.push({ bayId: rec.id, label: rec.label, rngTxt: 'Ô trống', plates: 0, isEmpty: true });
+            }
         });
 
-        xrayMatchedBayIds = matchedBays;
+        renderSearchSlicesIn3D();
         applyXrayStyle();
 
-        // Hiển thị dropdown kết quả tìm kiếm (tối đa 18 dòng)
-        if (resBox) {
-            if (hits.length === 0) {
-                resBox.innerHTML = '<div class="text-center text-secondary small py-3">Không tìm thấy vật tư / vị trí phù hợp</div>';
+        if (summaryEl) {
+            if (bayChipSummaries.length === 0) {
+                summaryEl.innerHTML = `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="text-danger fw-bold small"><i class="fa-solid fa-circle-exclamation me-1"></i>Không tìm thấy tấm thép nào trên bãi 3D khớp bộ lọc hiện tại.</span>
+                    <button type="button" class="os-btn os-btn-ghost os-btn-xs" onclick="Warehouse3D.clearSearch()"><i class="fa-solid fa-rotate-left me-1"></i>Xóa lọc</button>
+                </div>`;
             } else {
-                resBox.innerHTML = hits.slice(0, 18).map(h => `
-                    <div class="hud3d-hit-item" onclick="Warehouse3D.focusBayEntry('${escapeJsStr(h.bayId)}', '${escapeJsStr(h.code)}')">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-bold text-warning small">${escapeHtml(h.code)} <span class="text-light fw-normal">· SL: ${fmt(h.qty)}</span></span>
-                            <span class="badge bg-danger">${escapeHtml(h.bayId)}</span>
-                        </div>
-                        <div class="text-truncate text-light" style="font-size:0.75rem;">${escapeHtml(h.name)} ${h.batch ? `(${escapeHtml(h.batch)})` : ''}</div>
-                    </div>
+                const chipsHtml = bayChipSummaries.map(c => `
+                    <button type="button" class="w3d-match-chip ${selectedBayId === c.bayId ? 'is-active' : ''}" data-bay="${escapeHtml(c.bayId)}" onclick="Warehouse3D.focusFilteredBay('${escapeJsStr(c.bayId)}')">
+                        <strong>${escapeHtml(c.label)}</strong>
+                        <span class="w3d-match-stt">${escapeHtml(c.rngTxt)}</span>
+                        ${!c.isEmpty ? `<span class="w3d-match-qty">${fmt(c.plates)} tờ</span>` : ''}
+                    </button>
                 `).join('');
+                summaryEl.innerHTML = `<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                        <span class="w3d-match-headline"><i class="fa-solid fa-wand-magic-sparkles text-amber me-1"></i>Đang sáng <strong>${fmt(totalMatchedPlates)} tờ</strong> tại <strong>${bayChipSummaries.length} vị trí</strong>:</span>
+                        ${chipsHtml}
+                    </div>
+                    <button type="button" class="os-btn os-btn-ghost os-btn-xs" onclick="Warehouse3D.clearSearch()"><i class="fa-solid fa-rotate-left me-1"></i>Xóa lọc</button>
+                </div>`;
             }
-            resBox.style.display = 'block';
+            summaryEl.style.display = 'block';
         }
 
-        // Nếu chỉ khớp đúng 1 ô duy nhất -> X-Ray + Focus ngay lập tức!
-        if (matchedBays.size === 1) {
-            const onlyBay = Array.from(matchedBays)[0];
-            const rec = bayRecords.get(onlyBay);
-            if (rec) {
-                spawnFocusPinOnBay(rec);
-                flyTo(rec.x + 14, 12.5, rec.z + 15, rec.x + 3.5, Math.max(0.8, rec.stackHeight * 0.5), rec.z);
+        if (shouldAutoFly) {
+            if (bayChipSummaries.length === 1) {
+                focusFilteredBay(bayChipSummaries[0].bayId);
+            } else if (selectedBayId && bayRecords.has(selectedBayId)) {
+                renderInspector(bayRecords.get(selectedBayId));
             }
-        } else {
-            clearHighlightPin();
         }
     }
 
+    function setSearch(q) {
+        searchQuery = q || '';
+        const input = document.getElementById('search3D');
+        if (input && input.value !== searchQuery) input.value = searchQuery;
+        applyFilters('SEARCH', true);
+    }
+
     function clearSearch() {
+        searchQuery = '';
         const input = document.getElementById('search3D');
         if (input) input.value = '';
+
+        selected3dThick.clear();
+        update3dThickDropdownLabel();
+        document.querySelectorAll('.chk-thick-3d, #chk-thick-3d-all').forEach(cb => { cb.checked = false; });
+
+        window._updatingSelect2 = true;
+        try {
+            ['filter3dCategory', 'filter3dBatch', 'filter3dProject'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.value = 'ALL';
+                    if (window.jQuery && $.fn.select2 && $(el).hasClass('select2-hidden-accessible')) {
+                        $(el).trigger('change.select2');
+                    }
+                }
+            });
+        } finally {
+            window._updatingSelect2 = false;
+        }
+
         selectedBayId = null;
+        focusedCode = null;
+        xrayMatchedBayIds.clear();
+        clearHighlightPin();
+        clearSheetSliceHighlight(true);
+        clearSearchSliceHighlights();
         highlightActiveLocationChip('');
         closeInspector();
-        setSearch('');
+        applyFilters('CLEAR', false);
         setCamera('iso');
     }
 
@@ -2622,8 +3109,11 @@ window.Warehouse3D = (function () {
                     <div class="d-flex align-items-center gap-2">
                         <span class="seq-letter">${t.letter}</span>
                         <div class="flex-grow-1 min-w-0">
-                            <div class="fw-bold text-white text-truncate" style="font-size:0.8rem;">${t.thick}mm · ${escapeHtml(t.tpl.code)}</div>
-                            <div class="text-secondary text-truncate" style="font-size:0.7rem;">${escapeHtml(t.tpl.name)} · ${escapeHtml(t.tpl.batch || '-')}</div>
+                            <div class="fw-bold text-white text-truncate d-flex align-items-center gap-1" style="font-size:0.8rem;">
+                                <span>${t.thick}mm · ${escapeHtml(t.tpl.code)}</span>
+                                ${t.tpl.project ? `<span class="w3d-proj-tag text-truncate" style="max-width:145px;" title="${escapeHtml(t.tpl.project)}">${escapeHtml(t.tpl.project)}</span>` : ''}
+                            </div>
+                            <div class="text-secondary text-truncate" style="font-size:0.7rem;" title="${escapeHtml(t.tpl.name)}${t.tpl.project ? ` [${escapeHtml(t.tpl.project)}]` : ''} (${escapeHtml(t.tpl.batch || '-')})">${escapeHtml(t.tpl.name)} · (${escapeHtml(t.tpl.batch || '-')})</div>
                         </div>
                         ${badgeHtml}
                     </div>
@@ -2651,8 +3141,11 @@ window.Warehouse3D = (function () {
                 return `<div class="seq-run" style="--seg:${t.color}">
                     <span class="seq-letter sm">${t.letter}</span>
                     <div class="flex-grow-1 min-w-0">
-                        <div class="text-white fw-bold" style="font-size:0.78rem;">${rng}${tag}</div>
-                        <div class="text-secondary text-truncate" style="font-size:0.7rem;">${t.thick}mm · ${escapeHtml(t.tpl.code)} · ${escapeHtml(t.tpl.batch || '-')}</div>
+                        <div class="text-white fw-bold d-flex align-items-center flex-wrap gap-1" style="font-size:0.78rem;">
+                            <span>${rng}${tag}</span>
+                            ${t.tpl.project ? `<span class="w3d-proj-tag text-truncate" style="max-width:165px;" title="${escapeHtml(t.tpl.project)}">${escapeHtml(t.tpl.project)}</span>` : ''}
+                        </div>
+                        <div class="text-secondary text-truncate" style="font-size:0.7rem;" title="${escapeHtml(t.tpl.name)} (${escapeHtml(t.tpl.batch || '-')})">${t.thick}mm · ${escapeHtml(t.tpl.code)} · ${escapeHtml(t.tpl.name)} (${escapeHtml(t.tpl.batch || '-')})</div>
                     </div>
                     <div class="d-flex align-items-center gap-1">
                         <button type="button" class="btn btn-sm btn-dark py-0 px-2" onclick="Warehouse3D.seqRunAdjust(${idx},-1)">−</button>
@@ -2668,12 +3161,16 @@ window.Warehouse3D = (function () {
         const bar = seqRuns.map(r => `<div style="flex:${r.n}; background:${seqTypes[r.t].color};" title="${seqTypes[r.t].letter} × ${r.n}"></div>`).join('');
         const letters = seqTypes.map(t => `${t.letter}=${t.thick}mm`).join(', ');
 
-        // Tạo options chọn nhanh thép tấm từ danh mục ZMM07
+        // Tạo options chọn nhanh thép tấm từ danh mục ZMM07 (kèm Dự án ngay cạnh tên thép)
         const masterList = (typeof masterItemsData !== 'undefined' && Array.isArray(masterItemsData)) ? masterItemsData : [];
+        const seenPlateMasters = new Set();
         let masterOpts = '<option value="">+ Chọn thêm loại thép tấm từ danh mục (ZMM07)...</option>';
         masterList.forEach((m, i) => {
             if (!isStructuralSteelItem(m)) {
-                masterOpts += `<option value="${i}">${escapeHtml(m.code)} | ${escapeHtml(m.name)} (${escapeHtml(m.batch || '-')})</option>`;
+                const k = seqTypeKey(m);
+                if (seenPlateMasters.has(k)) return;
+                seenPlateMasters.add(k);
+                masterOpts += buildMasterOptionTag(m, i);
             }
         });
 
@@ -2707,7 +3204,12 @@ window.Warehouse3D = (function () {
 
         if (window.jQuery && $.fn.select2) {
             const $sel = $('#seqMasterPicker');
-            $sel.select2({ dropdownParent: $('#seqEditorModal'), width: '100%' });
+            $sel.select2({
+                dropdownParent: $('#seqEditorModal'),
+                width: '100%',
+                templateResult: formatMasterSelectOption,
+                templateSelection: formatMasterSelectOption
+            });
         }
 
         const status = document.getElementById('seqEditorStatus');
@@ -2876,8 +3378,7 @@ window.Warehouse3D = (function () {
                 if (hitId) {
                     const rec = bayRecords.get(hitId);
                     const shInfo = resolveHoveredSheetFromHit(rec, hit);
-                    selectBay(hitId);
-                    if (shInfo) highlightSheetIn3D(hitId, shInfo.stt, shInfo.stt);
+                    selectBay(hitId, shInfo ? shInfo.stt : null);
                 }
             }
         });
@@ -2902,7 +3403,7 @@ window.Warehouse3D = (function () {
                     ? `<div class="mt-1 pt-1 border-top border-secondary border-opacity-50" style="font-size:0.74rem;">
                         <span class="badge bg-primary me-1">Tờ STT #${shInfo.stt}/${rec.stackSpec.totalPlates}</span>
                         <strong class="text-warning">${escapeHtml(shInfo.tier.item.code)}</strong>
-                        <div class="text-info text-truncate">${escapeHtml(shInfo.tier.item.name)}</div>
+                        <div class="text-info text-truncate">${escapeHtml(shInfo.tier.item.name)}${shInfo.tier.item.project ? ` · <span class="text-warning">${escapeHtml(shInfo.tier.item.project)}</span>` : ''}</div>
                         <div class="text-light opacity-75">${shInfo.stt === 1 ? 'Đáy chồng (dưới cùng)' : (shInfo.stt === rec.stackSpec.totalPlates ? 'Đỉnh chồng (cẩu lấy ngay)' : `Đè phía trên: ${rec.stackSpec.totalPlates - shInfo.stt} tờ`)}</div>
                        </div>`
                     : '';
@@ -2956,6 +3457,9 @@ window.Warehouse3D = (function () {
         if (sheetSliceGroup && sheetSliceMat) {
             sheetSliceMat.opacity = 0.45 + Math.sin(elapsed * 6) * 0.25;
         }
+        if (searchSliceGroup && searchSliceMat) {
+            searchSliceMat.opacity = 0.48 + Math.sin(elapsed * 6) * 0.24;
+        }
         if (highlightedPlateMats.length > 0) {
             const pulse = 0.48 + Math.sin(elapsed * 5.5) * 0.28;
             for (let i = 0; i < highlightedPlateMats.length; i++) {
@@ -2981,7 +3485,13 @@ window.Warehouse3D = (function () {
             }
         }
 
+        controls.target.x = Math.max(-75, Math.min(75, controls.target.x));
+        controls.target.y = Math.max(0.3, Math.min(16, controls.target.y));
+        controls.target.z = Math.max(-115, Math.min(115, controls.target.z));
         controls.update();
+        if (camera.position.y < 0.9) {
+            camera.position.y = 0.9;
+        }
         renderer.render(scene, camera);
     }
 
@@ -2991,7 +3501,8 @@ window.Warehouse3D = (function () {
     return {
         open() { init(); setTimeout(() => resize(), 60); },
         refresh() { if (isInitialized) rebuildBays(); },
-        pause, setCamera, setColorMode, setSearch, clearSearch, focusBayEntry, selectBay, inspectExternalZone,
+        pause, setCamera, setColorMode, setSearch, clearSearch, applyFilters, toggleThickFilter, toggleAllThickFilter, focusFilteredBay,
+        focusBayEntry, selectBay, inspectExternalZone,
         closeInspector, toggleAutoRotate, toggleHeatmap, toggleFullscreen,
         highlightSheetIn3D, setInspectorTab, toggleSttDirection, setSttJumpFilter, showAllInspectorSheets, moveStackLayer,
         openSeqEditor, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,

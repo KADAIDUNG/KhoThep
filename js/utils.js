@@ -109,7 +109,7 @@ function updateSelect2Options(selectId, optionsArr, currentVal, dropdownParentSe
         window._updatingSelect2 = true;
         try {
             if (!$el.hasClass('select2-hidden-accessible')) {
-                const cfg = dropdownParentSelector ? { dropdownParent: $(dropdownParentSelector) } : {};
+                const cfg = dropdownParentSelector ? { dropdownParent: $(dropdownParentSelector), width: '100%' } : { width: '100%' };
                 $el.select2(cfg).on('select2:select', function () {
                     this.dispatchEvent(new Event('change'));
                 });

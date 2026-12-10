@@ -434,6 +434,49 @@
          ========================================================== -->
     <section id="warehouse3dArea" class="os-workspace" style="display: none;">
       <div class="os-w3d-shell">
+        <!-- Thanh Tìm Kiếm & Bộ Lọc 5 Cột Cho Kho 3D (Sáng đúng tấm thép khớp điều kiện) -->
+        <div class="os-subfilter-box os-w3d-filter-bar">
+          <div class="row g-2 align-items-end">
+            <div class="col-lg-3 col-md-6">
+              <label class="os-field-lbl" for="search3D">Tìm kiếm Mã / Tên</label>
+              <div class="position-relative">
+                <input type="text" id="search3D" class="form-control os-input pe-4" placeholder="VD: 10000032, Thép tấm 12mm..." autocomplete="off">
+                <button type="button" id="hud3dSearchClear" class="w3d-filter-clear-btn" style="display:none;" onclick="Warehouse3D.clearSearch()" title="Xóa toàn bộ bộ lọc">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+            <div class="col-lg-2 col-md-6">
+              <label class="os-field-lbl" for="filter3dCategory">Phân Nhóm</label>
+              <select id="filter3dCategory" class="form-select os-input" onchange="Warehouse3D.applyFilters()">
+                <option value="ALL">-- Tất cả --</option>
+              </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+              <label class="os-field-lbl text-amber">Độ dày (Tấm)</label>
+              <div class="dropdown">
+                <button class="btn os-thick-dropdown-btn dropdown-toggle w-100 text-start" type="button" id="btn3dThick" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                  -- Tất cả --
+                </button>
+                <ul class="dropdown-menu w-100 os-thick-menu" id="menu3dThick"></ul>
+              </div>
+            </div>
+            <div class="col-lg-2 col-md-4">
+              <label class="os-field-lbl" for="filter3dBatch">Lọc Batch</label>
+              <select id="filter3dBatch" class="form-select os-input" onchange="Warehouse3D.applyFilters()">
+                <option value="ALL">-- Tất cả --</option>
+              </select>
+            </div>
+            <div class="col-lg-3 col-md-4">
+              <label class="os-field-lbl" for="filter3dProject">Lọc Dự Án</label>
+              <select id="filter3dProject" class="form-select os-input" onchange="Warehouse3D.applyFilters()">
+                <option value="ALL">-- Tất cả --</option>
+              </select>
+            </div>
+          </div>
+          <div id="w3dFilterSummary" class="w3d-filter-summary" style="display:none;"></div>
+        </div>
+
         <!-- Full-Bleed 3D Stage với Floating Glassmorphic HUD -->
         <div class="warehouse3d-stage" id="warehouse3dCanvasWrap">
           <!-- Top-Left: Camera Presets -->
@@ -445,18 +488,6 @@
               <button type="button" class="hud3d-btn" data-cam="right" onclick="Warehouse3D.setCamera('right', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Phải (A)</span></button>
               <button type="button" class="hud3d-btn" data-cam="warehouse" onclick="Warehouse3D.setCamera('warehouse', this)"><i class="fa-solid fa-warehouse text-orange"></i><span>Nhà Kho</span></button>
               <button type="button" class="hud3d-btn" data-cam="remain" onclick="Warehouse3D.setCamera('remain', this)"><i class="fa-solid fa-box-archive text-warning"></i><span>Remain</span></button>
-            </div>
-
-            <!-- Center: X-Ray + Focus Search Bar -->
-            <div class="hud3d-search-wrap">
-              <div class="hud3d-search-box">
-                <i class="fa-solid fa-magnifying-glass hud3d-search-ico"></i>
-                <input type="text" id="search3D" placeholder="Tìm mã VT, tên thép, vị trí (X-Ray)..." autocomplete="off">
-                <button type="button" id="hud3dSearchClear" class="hud3d-search-clear" style="display:none;" onclick="Warehouse3D.clearSearch()" title="Xóa tìm kiếm &amp; tắt X-Ray">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-              <div id="hud3dSearchResults" class="hud3d-search-results" style="display:none;"></div>
             </div>
 
             <!-- Top-Right: Actions -->

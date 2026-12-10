@@ -2078,6 +2078,109 @@ html[data-theme="dark"] input.form-control.text-danger {
   padding: 13px 16px;
 }
 
+/* 5-Column 3D Search & Multi-Filter Bar (White · Orange · Red) */
+.os-w3d-filter-bar {
+  position: relative;
+  z-index: 40;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--os-surface);
+  border: 1px solid var(--os-border-strong);
+  box-shadow: var(--os-shadow-card);
+}
+
+.os-w3d-filter-bar .os-thick-menu {
+  z-index: 1060;
+}
+
+.w3d-filter-clear-btn {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(220, 38, 38, 0.14);
+  color: #dc2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.w3d-filter-clear-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.w3d-filter-summary {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--os-border-strong);
+}
+
+.w3d-match-headline {
+  font-size: 0.78rem;
+  color: var(--os-text-2);
+  margin-right: 4px;
+}
+
+.w3d-match-headline strong {
+  color: var(--os-brand, #ea580c);
+}
+
+.w3d-match-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(249, 115, 22, 0.42);
+  background: rgba(249, 115, 22, 0.08);
+  color: var(--os-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.w3d-match-chip:hover,
+.w3d-match-chip.is-active {
+  background: linear-gradient(135deg, #dc2626, #f97316);
+  border-color: #ea580c;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.28);
+}
+
+.w3d-match-stt {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.71rem;
+  opacity: 0.88;
+}
+
+.w3d-match-qty {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #b45309;
+  font-size: 0.69rem;
+  font-weight: 800;
+}
+
+[data-theme="dark"] .w3d-match-qty {
+  color: #fde047;
+}
+
+.w3d-match-chip:hover .w3d-match-qty,
+.w3d-match-chip.is-active .w3d-match-qty {
+  background: rgba(15, 23, 42, 0.35);
+  color: #fef08a;
+}
+
 .hud3d-topbar {
   position: absolute;
   top: 12px;
@@ -2297,7 +2400,7 @@ html[data-theme="dark"] input.form-control.text-danger {
 
 .hud3d-inspector {
   position: absolute;
-  top: 128px;
+  top: 96px;
   right: 12px;
   bottom: 12px;
   width: 345px;
@@ -2486,7 +2589,8 @@ html[data-theme="dark"] input.form-control.text-danger {
 .w3d-xsec-leg-row:hover { background: rgba(250, 204, 21, 0.14); }
 .w3d-xsec-leg-row i { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 10px; box-shadow: 0 0 6px rgba(255, 255, 255, 0.25); }
 .w3d-xsec-leg-row b { color: #fff; min-width: 46px; }
-.w3d-xsec-leg-row span { overflow: hidden; text-overflow: ellipsis; }
+.w3d-xsec-leg-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.w3d-xsec-qty { font-style: normal; font-weight: 800; color: #fde047; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.32); border-radius: 5px; padding: 0 5px; font-size: 0.65rem; flex-shrink: 0; margin-left: auto; }
 
 /* Bay Quick-Focus Chips (Adaptive Dark/Light) */
 .w3d-zone-group {
@@ -2597,7 +2701,105 @@ html[data-theme="light"] .w3d-zone-chip.heat-chip-danger { background: #fee2e2; 
 #seqEditorModal .select2-container--default .select2-search--dropdown .select2-search__field,
 .seq-modal .select2-container--default .select2-search--dropdown .select2-search__field { background: #1e293b !important; color: #f8fafc !important; border-color: #475569 !important; }
 #seqEditorModal .select2-results__option,
-.seq-modal .select2-results__option { color: #e2e8f0 !important; }
+.seq-modal .select2-results__option { color: #e2e8f0 !important; font-size: 0.78rem; padding: 6px 10px; }
+
+/* Project Badge next to Steel Name in ZMM07 Dropdowns & 3D Stack Cards */
+.w3d-proj-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.w3d-opt-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  line-height: 1.35;
+}
+
+.select2-selection__rendered .w3d-opt-row {
+  display: inline;
+  white-space: nowrap;
+}
+
+.w3d-opt-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 800;
+  color: #b91c1c;
+}
+
+.w3d-opt-sep {
+  opacity: 0.5;
+}
+
+.w3d-opt-name {
+  font-weight: 600;
+}
+
+.w3d-opt-proj {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.34);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.w3d-opt-batch {
+  font-size: 0.74rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .w3d-opt-code,
+#seqEditorModal .w3d-opt-code,
+.seq-modal .w3d-opt-code {
+  color: #fde047;
+}
+
+[data-theme="dark"] .w3d-opt-name,
+#seqEditorModal .w3d-opt-name,
+.seq-modal .w3d-opt-name {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .w3d-opt-proj,
+#seqEditorModal .w3d-opt-proj,
+.seq-modal .w3d-opt-proj {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+[data-theme="dark"] .w3d-opt-batch,
+#seqEditorModal .w3d-opt-batch,
+.seq-modal .w3d-opt-batch {
+  color: #94a3b8;
+}
+
+.select2-results__option--highlighted .w3d-opt-code,
+.select2-results__option--highlighted .w3d-opt-name,
+.select2-results__option--highlighted .w3d-opt-sep,
+.select2-results__option--highlighted .w3d-opt-batch {
+  color: #ffffff !important;
+}
+
+.select2-results__option--highlighted .w3d-opt-proj {
+  background: rgba(15, 23, 42, 0.52) !important;
+  color: #fef08a !important;
+  border-color: rgba(254, 240, 138, 0.72) !important;
+}
 
 /* ==========================================================================
    MOBILE BOTTOM NAVIGATION & SLIDE-UP MORE SHEET (< 992px)
