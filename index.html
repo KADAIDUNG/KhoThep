@@ -238,7 +238,7 @@
                   <div class="hud3d-actions">
                     <button type="button" class="hud3d-btn hud3d-btn-brand" onclick="Warehouse3D.openAddModal()"><i class="fa-solid fa-sliders"></i><span>Phân bổ ô</span></button>
                     <button type="button" class="hud3d-btn" id="btn3dAutoRotate" onclick="Warehouse3D.toggleAutoRotate(this)"><i class="fa-solid fa-rotate"></i><span>Tự quay</span></button>
-                    <button type="button" class="hud3d-btn" id="btn3dHeatmap" onclick="Warehouse3D.toggleHeatmap(this)"><i class="fa-solid fa-diamond"></i><span>X-Ray Heatmap</span></button>
+                    <button type="button" class="hud3d-btn" id="btn3dHeatmap" onclick="Warehouse3D.toggleHeatmap(this)"><i class="fa-solid fa-temperature-high text-warning"></i><span>Biểu đồ nhiệt cảnh báo</span></button>
                     <button type="button" class="hud3d-btn" onclick="Warehouse3D.toggleFullscreen()" title="Toàn màn hình"><i class="fa-solid fa-expand"></i></button>
                     <button type="button" class="hud3d-btn text-danger" onclick="showChartsView()" title="Đóng Kho 3D"><i class="fa-solid fa-xmark"></i></button>
                   </div>
@@ -247,8 +247,20 @@
                 <!-- Hover Tooltip -->
                 <div id="warehouse3dTooltip" class="warehouse3d-tooltip" style="display:none;"></div>
 
+                <!-- Floating Warning Heatmap Legend (chỉ hiện khi bật Biểu đồ nhiệt cảnh báo) -->
+                <div class="hud3d-heat-legend" id="hud3dHeatLegend" style="display:none;">
+                  <span class="fw-bold text-white me-1"><i class="fa-solid fa-temperature-high text-warning me-1"></i>Độ cao chồng thép tấm (Tối đa 2.5m):</span>
+                  <span><i class="heat-dot heat-safe"></i>0–1.5m (<strong id="w3dCntSafe">0</strong>)</span>
+                  <span><i class="heat-dot heat-warn"></i>1.5–2.2m (<strong id="w3dCntWarn">0</strong>)</span>
+                  <span><i class="heat-dot heat-danger"></i>&gt;2.2m Vượt ngưỡng (<strong id="w3dCntDanger">0</strong>)</span>
+                </div>
+
                 <!-- Bottom-Left Telemetry Pill -->
                 <div class="hud3d-telemetry" id="hud3dTelemetry">
+                  <span class="text-warning fw-bold">150m × 18m</span>
+                  <span class="opacity-50 mx-1">·</span>
+                  <span>Đường 4m · Ray 1m</span>
+                  <span class="opacity-50 mx-1">·</span>
                   <span id="w3dStatsBadge">0 / 50 ô có hàng</span>
                   <span class="opacity-50 mx-1">·</span>
                   <span id="w3dTotalItemsTelemetry">0 dòng tồn thực tế</span>
@@ -280,12 +292,17 @@
                 </div>
               </div>
 
-              <!-- Các bãi / khu vực ngoài sơ đồ chính -->
-              <div class="mt-2 pt-2 border-top d-flex align-items-center flex-wrap gap-2">
-                <span class="small fw-bold text-secondary text-uppercase me-1">
-                  <i class="fa-solid fa-warehouse me-1"></i> Bãi phụ:
-                </span>
-                <div id="w3dOtherZones" class="d-flex flex-wrap gap-1"></div>
+              <!-- Danh sách toàn bộ vị trí bãi (bấm để Focus X-Ray) -->
+              <div class="mt-3 pt-2 border-top">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                  <span class="small fw-bold text-secondary text-uppercase">
+                    <i class="fa-solid fa-location-crosshairs text-danger me-1"></i> Toàn bộ vị trí bãi (bấm để Focus 3D):
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.74rem;" onclick="Warehouse3D.clearSearch()">
+                    <i class="fa-solid fa-rotate-left me-1"></i>Bỏ Focus / Toàn cảnh
+                  </button>
+                </div>
+                <div id="w3dOtherZones" class="d-flex flex-column gap-2"></div>
               </div>
             </div>
           </div>
@@ -886,6 +903,20 @@
             <div class="col-6">
               <label class="form-label fw-bold text-danger small mb-1" id="bayAllocQtyLbl">Số Lượng (SL):</label>
               <input type="number" id="bayAllocQty" class="form-control form-control-sm fw-bold text-danger text-center" min="0.01" step="any" placeholder="Nhập SL...">
+            </div>
+          </div>
+          <div class="row g-2 mt-2" id="bayAllocStackPosGroup">
+            <div class="col-8">
+              <label class="form-label fw-bold text-dark small mb-1"><i class="fa-solid fa-layer-group text-warning me-1"></i>Vị Trí Xếp Trong Chồng (STT):</label>
+              <select id="bayAllocStackPos" class="form-select form-select-sm fw-bold" onchange="document.getElementById('bayAllocSttCol').style.display = (this.value === 'at_stt' ? 'block' : 'none');">
+                <option value="top">Đặt lên Đỉnh chồng (STT trên cùng)</option>
+                <option value="bottom">Đặt dưới Đáy chồng (STT #1 dưới cùng)</option>
+                <option value="at_stt">Chèn vào đúng vị trí STT #...</option>
+              </select>
+            </div>
+            <div class="col-4" id="bayAllocSttCol" style="display:none;">
+              <label class="form-label fw-bold text-primary small mb-1">Số STT #:</label>
+              <input type="number" id="bayAllocTargetStt" class="form-control form-control-sm fw-bold text-center" min="1" step="1" value="1" placeholder="STT...">
             </div>
           </div>
         </div>
