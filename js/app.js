@@ -1,6 +1,6 @@
-// ============================================================
-// BỘ ĐIỀU KHIỂN CHÍNH (STATE, FILTERS, BOOTSTRAP & API MODAL)
-// ============================================================
+// ==========================================================================
+// DDC STEEL·OS — CORE CONTROLLER, MULTI-WORKSPACE ROUTER & TELEMETRY ENGINE
+// ==========================================================================
 
 if (window.Chart && window.ChartDataLabels) {
     Chart.register(ChartDataLabels);
@@ -38,10 +38,24 @@ let pendingSaveAction = null;
 let currentZ93Project = null;
 let globalSteelType = 'ALL';
 let currentProgressMode = 'NORMAL';
+let activeWorkspaceKey = 'overview';
+
+const WORKSPACE_MAP = {
+    overview: 'overviewWorkspace',
+    warehouse3d: 'warehouse3dArea',
+    progress: 'progressArea',
+    incoming: 'incomingArea',
+    transfer: 'transferArea',
+    z93: 'z93Area',
+    diary: 'tableSection',
+    over: 'overAllocatedArea'
+};
 
 const SIDE_PANEL_IDS = ['progressArea', 'overAllocatedArea', 'z93Area', 'incomingArea', 'transferArea', 'tableSection', 'warehouse3dArea'];
 
 window.addEventListener('DOMContentLoaded', () => {
+    syncThemeIcon();
+
     invModalInstance = new bootstrap.Modal(document.getElementById('inventoryModal'));
     transModalInstance = new bootstrap.Modal(document.getElementById('transactionModal'));
 
@@ -61,7 +75,6 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Gắn debounce cho tất cả ô tìm kiếm để gõ mượt 60fps
     const bindDebouncedInput = (id, fn) => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', debounce(fn));
@@ -82,28 +95,63 @@ window.addEventListener('DOMContentLoaded', () => {
     bootstrapData();
 });
 
+// -------------------- ADAPTIVE DARK / LIGHT THEME ENGINE --------------------
+function syncThemeIcon() {
+    const theme = document.documentElement.getAttribute('data-theme') || 'light';
+    const ico = document.getElementById('icoThemeToggle');
+    if (ico) {
+        ico.className = theme === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+        metaTheme.setAttribute('content', theme === 'dark' ? '#090b10' : '#ffffff');
+    }
+}
+
+function toggleAppTheme() {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('STEEL_OS_THEME_V2', next); } catch (e) {}
+    syncThemeIcon();
+    if (typeof rerenderChartsForTheme === 'function') {
+        rerenderChartsForTheme();
+    }
+}
+
+// -------------------- DATA BOOTSTRAP & LIVE GOOGLE SHEET SYNC --------------------
+function isHeaderLeakRow(r) {
+    const code = String(r?.code || '').trim().toLowerCase();
+    const name = String(r?.name || '').trim().toLowerCase();
+    return code === 'material' || code === 'mã vật tư' || code === 'mã vt' || name === 'material description';
+}
+
 function applyDataset(data) {
-    rawTransData = data.transactions || [];
-    rawInvData = data.inventory || [];
-    rawProgressData = data.progress || [];
+    rawTransData = (data.transactions || []).filter(r => !isHeaderLeakRow(r));
+    rawInvData = (data.inventory || []).filter(r => !isHeaderLeakRow(r));
+    rawProgressData = (data.progress || []).filter(r => !isHeaderLeakRow(r));
     rawImportPlanData = data.importPlan || [];
-    rawZ93Data = data.z93 || [];
-    rawIncomingData = data.incoming || [];
-    rawTransferData = data.transfer || [];
-    rawActualInvData = data.actualInv || [];
-    masterItemsData = data.masterItems || [];
+    rawZ93Data = (data.z93 || []).filter(r => !isHeaderLeakRow(r));
+    rawIncomingData = (data.incoming || []).filter(r => !isHeaderLeakRow(r));
+    rawTransferData = (data.transfer || []).filter(r => !isHeaderLeakRow(r));
+    rawActualInvData = (data.actualInv || []).filter(r => !isHeaderLeakRow(r));
+    masterItemsData = (data.masterItems || []).filter(r => !isHeaderLeakRow(r));
 
     normalizeAllProjects();
     populateProjectFilter();
     filterData();
 
-    // Cập nhật panel đang mở nếu có
-    if (document.getElementById('progressArea').style.display !== 'none') showProgressGrid();
-    if (document.getElementById('z93Area').style.display !== 'none') showZ93Grid();
-    if (document.getElementById('incomingArea').style.display !== 'none') showIncomingGrid();
-    if (document.getElementById('transferArea').style.display !== 'none') showTransferGrid();
-    if (document.getElementById('overAllocatedArea').style.display !== 'none') renderOverAllocatedTable();
-    if (document.getElementById('warehouse3dArea').style.display !== 'none' && window.Warehouse3D) Warehouse3D.refresh();
+    refreshActiveWorkspaceContent();
+}
+
+function refreshActiveWorkspaceContent() {
+    if (activeWorkspaceKey === 'progress') showProgressGrid();
+    else if (activeWorkspaceKey === 'z93') showZ93Grid();
+    else if (activeWorkspaceKey === 'incoming') showIncomingGrid();
+    else if (activeWorkspaceKey === 'transfer') showTransferGrid();
+    else if (activeWorkspaceKey === 'over') renderOverAllocatedTable();
+    else if (activeWorkspaceKey === 'diary') updateTableView();
+    else if (activeWorkspaceKey === 'warehouse3d' && window.Warehouse3D) Warehouse3D.refresh();
 }
 
 async function persistCurrentDataToCache() {
@@ -120,27 +168,24 @@ async function persistCurrentDataToCache() {
     });
 }
 
-// Khởi động siêu tốc: hiện ngay Cache/Snapshot trong <100ms, đồng bộ ngầm với Google Sheet nếu có API URL
 async function bootstrapData() {
     setTopLoading(true);
     const apiUrl = getApiUrl();
 
-    // 1. Hiện dữ liệu ngay lập tức từ IndexedDB Cache hoặc Snapshot
     const cached = await SteelCache.get();
     if (cached && cached.data) {
         applyDataset(cached.data);
         const timeStr = new Date(cached.savedAt).toLocaleTimeString('vi-VN');
-        updateConnectionBadge(apiUrl ? 'syncing' : 'snapshot', apiUrl ? 'Đang đồng bộ Live...' : 'Dữ liệu Cache / Snapshot', `Lưu lúc ${timeStr}`);
+        updateConnectionBadge(apiUrl ? 'syncing' : 'snapshot', apiUrl ? 'Đang đồng bộ...' : 'Cache cục bộ', `Lưu lúc ${timeStr}`);
     } else {
         const snap = await SteelAPI.loadSnapshot();
         if (snap) {
             applyDataset(snap);
             const genAt = snap.generatedAt || 'Google Sheet';
-            updateConnectionBadge(apiUrl ? 'syncing' : 'snapshot', apiUrl ? 'Đang đồng bộ Live...' : 'Dữ liệu Snapshot thật', `Trích xuất: ${genAt}`);
+            updateConnectionBadge(apiUrl ? 'syncing' : 'snapshot', apiUrl ? 'Đang đồng bộ...' : 'Snapshot thật', `${genAt}`);
         }
     }
 
-    // 2. Nếu có cấu hình Live API URL -> đồng bộ dữ liệu mới nhất từ Google Sheet ở chế độ nền
     if (apiUrl) {
         await refreshData(false);
     } else {
@@ -154,64 +199,55 @@ async function refreshData(forceRefresh = false) {
     setTopLoading(true);
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Đang tải...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span class="os-hide-md">Đang tải...</span>';
     }
 
     try {
         if (apiUrl) {
-            updateConnectionBadge('syncing', 'Đang đồng bộ Sheet...', 'Vui lòng chờ vài giây');
+            updateConnectionBadge('syncing', 'Đang đồng bộ...', 'Kết nối Sheet');
             const liveData = await SteelAPI.fetchLive(forceRefresh);
             if (liveData) {
                 applyDataset(liveData);
                 await SteelCache.set(liveData);
                 const nowStr = new Date().toLocaleTimeString('vi-VN');
-                updateConnectionBadge('live', 'Google Sheet Live', `Đồng bộ lúc ${nowStr}`);
+                updateConnectionBadge('live', 'Sheet Live', `Lúc ${nowStr}`);
                 if (forceRefresh) showAppToast("Đã cập nhật dữ liệu mới nhất từ Google Sheet!", "success");
             }
         } else {
             const snap = await SteelAPI.loadSnapshot();
             if (snap) {
                 applyDataset(snap);
-                updateConnectionBadge('snapshot', 'Dữ liệu Snapshot thật', 'Bấm để kết nối Sheet Live');
-                if (forceRefresh) showAppToast("Đang dùng dữ liệu Snapshot. Bấm nút góc dưới Sidebar để kết nối Google Sheet Live!", "info");
+                updateConnectionBadge('snapshot', 'Snapshot thật', 'Bấm kết nối API');
+                if (forceRefresh) showAppToast("Đang dùng dữ liệu Snapshot. Bấm nút Kết nối trên thanh trên cùng để đồng bộ Google Sheet Live!", "info");
             }
         }
     } catch (err) {
-        updateConnectionBadge('error', 'Lỗi kết nối API', err.message.slice(0, 35));
+        updateConnectionBadge('error', 'Lỗi kết nối', err.message.slice(0, 28));
         showAppToast("Không thể đồng bộ Google Sheet: " + err.message, "danger");
     } finally {
         setTopLoading(false);
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-rotate me-2"></i>Làm mới';
+            btn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i><span class="os-hide-md">Đồng bộ</span>';
         }
     }
 }
 
-// -------------------- LỌC VẬT TƯ / THỜI GIAN / DỰ ÁN --------------------
+// -------------------- FILTERS: MATERIAL TYPE, TIME & PROJECT --------------------
 function changeSteelType(type) {
     globalSteelType = type;
-    const typeName = globalSteelType === 'TAM' ? "THÉP TẤM" : (globalSteelType === 'HINH' ? "THÉP HÌNH" : "TỔNG QUAN");
-    const mainTitle = document.querySelector('.main-header h2');
-    if (mainTitle) {
-        mainTitle.innerHTML = globalSteelType === 'ALL'
-            ? `<i class="fa-solid fa-layer-group me-2"></i> BÁO CÁO NHẬP XUẤT & TỒN KHO THÉP (TỔNG QUAN)`
-            : `<i class="fa-solid fa-layer-group me-2"></i> BÁO CÁO NHẬP XUẤT & TỒN KHO (${typeName})`;
-    }
-
     filterData();
-    if (document.getElementById('progressArea').style.display !== 'none') showProgressGrid();
-    if (document.getElementById('z93Area').style.display !== 'none') showZ93Grid();
-    if (document.getElementById('incomingArea').style.display !== 'none') showIncomingGrid();
-    if (document.getElementById('transferArea').style.display !== 'none') showTransferGrid();
-    if (document.getElementById('overAllocatedArea').style.display !== 'none') renderOverAllocatedTable();
-    if (document.getElementById('warehouse3dArea').style.display !== 'none' && window.Warehouse3D) Warehouse3D.refresh();
+    refreshActiveWorkspaceContent();
 }
 
 function populateProjectFilter() {
     const projs = new Set();
     masterItemsData.forEach(r => { if (r.project) projs.add(r.project); });
+    rawInvData.forEach(r => { if (r.project) projs.add(r.project); });
+    rawTransData.forEach(r => { if (r.project) projs.add(r.project); });
+
     const pSelect = document.getElementById('projectFilter');
+    if (!pSelect) return;
     const prevVal = pSelect.value || 'ALL';
     pSelect.innerHTML = '<option value="ALL">-- Tất cả Dự án --</option>' +
         Array.from(projs).sort().map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
@@ -244,15 +280,15 @@ function updateDateInput() {
         c.style.display = 'none';
         c.innerHTML = '';
     } else {
-        c.style.display = 'block';
+        c.style.display = 'flex';
         const uniqueVals = getUniqueTimeValues(mode);
         if (mode === 'date') {
-            c.innerHTML = `<input type="text" id="dateFilter" class="form-control bg-white fw-bold text-primary shadow-sm" placeholder="Chọn ngày..." readonly><div class="mt-1 text-muted" style="font-size: 0.7rem;"><i class="fa-solid fa-calendar-check me-1"></i> Bấm để mở Lịch</div>`;
+            c.innerHTML = `<input type="text" id="dateFilter" class="form-control os-input" style="min-width:175px;" placeholder="Chọn ngày..." readonly>`;
             delete _flatpickrInstances["#dateFilter"];
             ensureFlatpickr("#dateFilter", { mode: "multiple", dateFormat: "Y-m-d", locale: "vn", onChange: () => filterData() });
         } else {
-            const optionsHtml = uniqueVals.map(v => `<li><div class="form-check custom-check px-4 py-2 border-bottom"><input class="form-check-input filter-checkbox shadow-sm" type="checkbox" value="${v}" id="chk-${v}" onchange="updateFilterLabel(); filterData();"><label class="form-check-label w-100 text-dark fw-bold" style="cursor:pointer;" for="chk-${v}">${v}</label></div></li>`).join('');
-            c.innerHTML = `<div class="dropdown"><button class="btn btn-light dropdown-toggle w-100 text-start fw-bold bg-white shadow-sm" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" data-bs-auto-close="outside"><i class="fa-solid fa-list-check me-1"></i> Chọn danh sách...</button><ul class="dropdown-menu w-100 shadow" style="max-height: 250px; overflow-y: auto; padding: 0;">${optionsHtml}</ul></div><div class="mt-1 text-muted" style="font-size: 0.7rem;"><i class="fa-solid fa-check-double me-1"></i> Mở ra & Tích chọn</div>`;
+            const optionsHtml = uniqueVals.map(v => `<li><div class="form-check px-3 py-2 border-bottom"><input class="form-check-input filter-checkbox" type="checkbox" value="${v}" id="chk-${v}" onchange="updateFilterLabel(); filterData();"><label class="form-check-label w-100 fw-bold" style="cursor:pointer;" for="chk-${v}">${v}</label></div></li>`).join('');
+            c.innerHTML = `<div class="dropdown"><button class="btn os-input dropdown-toggle text-start" style="min-width:185px;" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" data-bs-auto-close="outside"><i class="fa-solid fa-list-check me-1 text-sky"></i> Chọn kỳ...</button><ul class="dropdown-menu os-thick-menu" style="min-width:210px;">${optionsHtml}</ul></div>`;
         }
     }
     filterData();
@@ -262,9 +298,9 @@ function updateFilterLabel() {
     const checkboxes = document.querySelectorAll('.filter-checkbox:checked');
     const btn = document.getElementById('dropdownMenuButton');
     if (!btn) return;
-    if (checkboxes.length === 0) btn.innerHTML = '<i class="fa-solid fa-list-check me-1"></i> Chọn danh sách...';
-    else if (checkboxes.length === 1) btn.innerHTML = '<i class="fa-solid fa-list-check me-1"></i> Đã chọn: ' + checkboxes[0].value;
-    else btn.innerHTML = '<i class="fa-solid fa-list-check me-1"></i> Đã chọn ' + checkboxes.length + ' mục';
+    if (checkboxes.length === 0) btn.innerHTML = '<i class="fa-solid fa-list-check me-1 text-sky"></i> Chọn kỳ...';
+    else if (checkboxes.length === 1) btn.innerHTML = '<i class="fa-solid fa-list-check me-1 text-sky"></i> ' + checkboxes[0].value;
+    else btn.innerHTML = '<i class="fa-solid fa-list-check me-1 text-sky"></i> Đã chọn ' + checkboxes.length + ' kỳ';
 }
 
 function resetFilters() {
@@ -272,6 +308,7 @@ function resetFilters() {
     document.getElementById('projectFilter').value = 'ALL';
     if (window.jQuery && $.fn.select2) $('#projectFilter').trigger('change.select2');
     updateDateInput();
+    refreshActiveWorkspaceContent();
 }
 
 function getSelectedDatesForFilter() {
@@ -316,8 +353,12 @@ function filterData() {
     });
 
     renderDashboard();
+    if (activeWorkspaceKey !== 'overview') {
+        refreshActiveWorkspaceContent();
+    }
 }
 
+// -------------------- EXECUTIVE TELEMETRY & LIVE BADGE COMPUTATION --------------------
 function renderDashboard() {
     const pSelected = document.getElementById('projectFilter').value;
     const isTimeFiltered = hasActiveDateSelection();
@@ -326,18 +367,41 @@ function renderDashboard() {
     const projStats = {};
     const monthStats = {};
 
-    currentData.forEach(r => {
+    // Build full project stats so Leaderboard always knows all active projects, while filtering KPIs accurately
+    rawTransData.forEach(r => {
+        if (!isMatchSteelType(r)) return;
+        const mode = document.getElementById('dateMode').value;
+        const selectedDates = getSelectedDatesForFilter();
+        if (mode !== 'all' && selectedDates.length > 0 && r.date) {
+            const dObj = parseDateObj(r.date);
+            if (!dObj) return;
+            let valToMatch = "";
+            if (mode === 'date') valToMatch = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}-${String(dObj.getDate()).padStart(2, '0')}`;
+            else if (mode === 'month') valToMatch = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}`;
+            else if (mode === 'week') {
+                const start = new Date(dObj.getFullYear(), 0, 1);
+                const week = Math.ceil((((dObj - start) / 86400000) + start.getDay() + 1) / 7);
+                valToMatch = `${dObj.getFullYear()}-W${String(week).padStart(2, '0')}`;
+            }
+            if (!selectedDates.includes(valToMatch)) return;
+        }
+
         const logic = getTransactionLogic(r.qty, r.type);
         if (!projStats[r.project]) projStats[r.project] = { in: 0, out: 0, ton: 0, inPhysical: 0 };
-        const dObj = parseDateObj(r.date);
-        const mKey = dObj ? `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}` : null;
-        if (mKey && (logic.out > 0 || logic.in > 0)) {
-            if (!monthStats[mKey]) monthStats[mKey] = { in: 0, out: 0 };
-            monthStats[mKey].out += logic.out;
-            monthStats[mKey].in += logic.in;
+        if (logic.out > 0) projStats[r.project].out += logic.out;
+        if (logic.in > 0) projStats[r.project].inPhysical += logic.in;
+
+        if (pSelected === 'ALL' || r.project === pSelected) {
+            const dObj = parseDateObj(r.date);
+            const mKey = dObj ? `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}` : null;
+            if (mKey && (logic.out > 0 || logic.in > 0)) {
+                if (!monthStats[mKey]) monthStats[mKey] = { in: 0, out: 0 };
+                monthStats[mKey].out += logic.out;
+                monthStats[mKey].in += logic.in;
+            }
+            if (logic.out > 0) tOut += logic.out;
+            if (logic.in > 0) tInPhysical += logic.in;
         }
-        if (logic.out > 0) { tOut += logic.out; projStats[r.project].out += logic.out; }
-        if (logic.in > 0) { tInPhysical += logic.in; projStats[r.project].inPhysical += logic.in; }
     });
 
     let tTon = 0;
@@ -348,11 +412,18 @@ function renderDashboard() {
         projStats[r.project].ton += r.qty;
     });
 
+    let activeProjectCount = 0;
     Object.keys(projStats).forEach(proj => {
         projStats[proj].in = isTimeFiltered ? projStats[proj].inPhysical : (projStats[proj].ton + projStats[proj].out);
+        if (proj && (projStats[proj].in > 0 || projStats[proj].out > 0 || projStats[proj].ton > 0)) {
+            activeProjectCount++;
+        }
     });
 
     const finalTotalIn = isTimeFiltered ? tInPhysical : (tTon + tOut);
+    const outPct = finalTotalIn > 0 ? Math.min(100, (tOut / finalTotalIn) * 100) : 0;
+    const balPct = finalTotalIn > 0 ? Math.min(100, (tTon / finalTotalIn) * 100) : 0;
+
     document.getElementById('titleTotalIn').innerText = isTimeFiltered ? "TỔNG THÉP NHẬP (TRONG KỲ)" : "TỔNG THÉP NHẬP (TỒN + XUẤT)";
 
     currentTotals = { in: finalTotalIn, out: tOut, ton: tTon };
@@ -360,35 +431,153 @@ function renderDashboard() {
     document.getElementById('txtTotalOut').innerText = fmt(tOut);
     document.getElementById('txtBalance').innerText = fmt(tTon);
 
-    updateTableView();
-    renderCharts(projStats, monthStats, finalTotalIn, tOut, tTon);
+    const setElText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setElText('subTonIn', `≈ ${fmt(roundQty(finalTotalIn / 1000, 1))} Tấn`);
+    setElText('subTonOut', `≈ ${fmt(roundQty(tOut / 1000, 1))} Tấn`);
+    setElText('subTonBal', `≈ ${fmt(roundQty(tTon / 1000, 1))} Tấn`);
+    setElText('badgeOutRate', `${outPct.toFixed(1)}% Giải ngân`);
+    setElText('badgeBalRate', `${balPct.toFixed(1)}% Lưu kho`);
 
+    const barOut = document.getElementById('barOutPct');
+    if (barOut) barOut.style.width = `${outPct.toFixed(1)}%`;
+    const barBal = document.getElementById('barBalPct');
+    if (barBal) barBal.style.width = `${balPct.toFixed(1)}%`;
+
+    // Operational Pulse & Live Navigation Badges
     const ticketStatus = {};
     rawProgressData.forEach(r => {
         if (!isMatchSteelType(r)) return;
         if (pSelected !== 'ALL' && r.project !== pSelected) return;
         const key = (r.colL || "") + "|" + (r.colM || "");
+        if (key === "|") return;
         if (!ticketStatus[key]) ticketStatus[key] = { hasOver: false, hasMissing: false };
         const m = getProgressItemMetrics(r);
         if (m.isOver) ticketStatus[key].hasOver = true;
         if (m.isMissing) ticketStatus[key].hasMissing = true;
     });
+
     const overGroupsCount = Object.values(ticketStatus).filter(st => st.hasOver && !st.hasMissing).length;
-    const txtOver = document.getElementById('txtTotalOver');
-    if (txtOver) {
-        txtOver.innerText = overGroupsCount;
-        txtOver.classList.toggle('d-none', overGroupsCount === 0);
-    }
+    const openTicketsCount = Object.values(ticketStatus).filter(st => st.hasMissing).length;
+
+    // 3D occupied bays count (46 main plate bays: B-1..10, B2-1..10, A1-1..13, A2-1..13)
+    const occupiedBays = new Set();
+    (rawActualInvData || []).forEach(it => {
+        const loc = String(it.location || '').trim().toUpperCase();
+        if (/^(A1|A2)-(?:[1-9]|1[0-3])$/.test(loc) || /^(B|B2)-(?:[1-9]|10)$/.test(loc)) {
+            if ((parseFloat(it.qty) || 0) > 0) occupiedBays.add(loc);
+        }
+    });
+
+    // Pending incoming POs
+    const incPoMap = {};
+    (rawIncomingData || []).forEach(r => {
+        if (!isMatchSteelType(r)) return;
+        if (pSelected !== 'ALL' && r.project !== pSelected) return;
+        const po = r.po || 'CHƯA CÓ PO';
+        if (!incPoMap[po]) incPoMap[po] = { req: 0, rcv: 0 };
+        incPoMap[po].req += (r.qty || 0);
+        incPoMap[po].rcv += (r.rcvQty || 0);
+    });
+    const pendingIncCount = Object.values(incPoMap).filter(g => g.req > 0 && g.rcv < g.req).length;
+
+    // Pending transfer projects
+    const transProjMap = {};
+    (rawTransferData || []).forEach(r => {
+        if (!isMatchSteelType(r)) return;
+        if (pSelected !== 'ALL' && r.project !== pSelected) return;
+        const pk = r.project || 'CHƯA RÕ DỰ ÁN';
+        if (!transProjMap[pk]) transProjMap[pk] = { req: 0, rcv: 0 };
+        transProjMap[pk].req += (r.qty || 0);
+        transProjMap[pk].rcv += (r.rcvQty || 0);
+    });
+    const pendingTransCount = Object.values(transProjMap).filter(g => g.req > 0 && g.rcv < g.req).length;
+
+    setElText('kpiActiveProjects', pSelected === 'ALL' ? String(activeProjectCount) : '1');
+    setElText('kpi3dOccupied', `${occupiedBays.size}/46`);
+    setElText('kpiOpenTickets', String(openTicketsCount));
+
+    const updateNavChip = (id, count) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = count;
+        el.style.display = count > 0 ? 'inline-block' : 'none';
+    };
+    updateNavChip('navBadgeProgress', openTicketsCount);
+    updateNavChip('navBadgeIncoming', pendingIncCount);
+    updateNavChip('navBadgeTransfer', pendingTransCount);
+
+    ['txtTotalOver', 'txtTotalOverMenu'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.innerText = overGroupsCount;
+            el.classList.toggle('d-none', overGroupsCount === 0);
+        }
+    });
+
+    updateTableView();
+    renderCharts(projStats, monthStats, finalTotalIn, tOut, tTon);
 }
 
-// -------------------- ĐIỀU HƯỚNG SIDEBAR & PANEL --------------------
-function hideAllSidePanels() {
-    document.getElementById('chartsArea').style.display = 'none';
-    if (window.Warehouse3D) Warehouse3D.pause();
-    SIDE_PANEL_IDS.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = 'none';
+// -------------------- MULTI-WORKSPACE SPA ROUTER --------------------
+function switchWorkspace(viewKey) {
+    const targetDomId = WORKSPACE_MAP[viewKey] || 'overviewWorkspace';
+    activeWorkspaceKey = WORKSPACE_MAP[viewKey] ? viewKey : 'overview';
+
+    if (activeWorkspaceKey !== 'warehouse3d' && window.Warehouse3D) {
+        Warehouse3D.pause();
+    }
+
+    Object.values(WORKSPACE_MAP).forEach(domId => {
+        const el = document.getElementById(domId);
+        if (!el) return;
+        const isTarget = domId === targetDomId;
+        el.style.display = isTarget ? 'block' : 'none';
+        el.classList.toggle('is-active', isTarget);
     });
+
+    // Update Desktop Dock Tabs
+    document.querySelectorAll('.os-nav-dock .os-nav-tab[data-view]').forEach(tab => {
+        tab.classList.toggle('active', tab.getAttribute('data-view') === activeWorkspaceKey);
+    });
+    const adminBtn = document.getElementById('osAdminDropdownBtn');
+    if (adminBtn) {
+        adminBtn.classList.toggle('active', activeWorkspaceKey === 'diary' || activeWorkspaceKey === 'over');
+    }
+
+    // Update Mobile Bottom Nav
+    const mobileKey = ['overview', 'warehouse3d', 'progress'].includes(activeWorkspaceKey) ? activeWorkspaceKey : 'more';
+    setMobileNavActive(mobileKey);
+
+    // Trigger Workspace Renderers
+    if (activeWorkspaceKey === 'overview') {
+        requestAnimationFrame(() => {
+            if (typeof rerenderChartsForTheme === 'function') {
+                rerenderChartsForTheme();
+            }
+        });
+    } else if (activeWorkspaceKey === 'warehouse3d') {
+        if (window.Warehouse3D) Warehouse3D.open();
+    } else if (activeWorkspaceKey === 'progress') {
+        currentProgressMode = 'NORMAL';
+        showProgressGrid();
+    } else if (activeWorkspaceKey === 'incoming') {
+        showIncomingGrid();
+    } else if (activeWorkspaceKey === 'transfer') {
+        showTransferGrid();
+    } else if (activeWorkspaceKey === 'z93') {
+        showZ93Grid();
+    } else if (activeWorkspaceKey === 'diary') {
+        updateTableView();
+    } else if (activeWorkspaceKey === 'over') {
+        renderOverAllocatedTable();
+    }
+
+    try {
+        if (document.activeElement && document.activeElement.blur) {
+            document.activeElement.blur();
+        }
+    } catch (e) {}
+    window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 function setMobileNavActive(key) {
@@ -397,82 +586,48 @@ function setMobileNavActive(key) {
     });
 }
 
-function showChartsView() {
-    if (window.Warehouse3D) Warehouse3D.pause();
-    SIDE_PANEL_IDS.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = 'none';
-    });
-    const chartArea = document.getElementById('chartsArea');
-    chartArea.style.display = 'flex';
-    setActiveSidebarItem(document.querySelector('.sidebar-item[data-panel="home"]'));
-    setMobileNavActive('home');
-    chartArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+// Mobile More Sheet
+function toggleMobileMoreSheet() {
+    const sheet = document.getElementById('mobileMoreSheet');
+    const backdrop = document.getElementById('mobileSheetBackdrop');
+    if (!sheet || !backdrop) return;
+    const willOpen = !sheet.classList.contains('is-open');
+    sheet.classList.toggle('is-open', willOpen);
+    backdrop.classList.toggle('is-open', willOpen);
 }
 
-function showSidePanel(panelId, renderFn) {
-    const panel = document.getElementById(panelId);
-    if (!panel) return;
-    hideAllSidePanels();
-    panel.style.display = panelId === 'tableSection' ? 'block' : 'flex';
-    if (renderFn) renderFn();
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+function closeMobileMoreSheet() {
+    document.getElementById('mobileMoreSheet')?.classList.remove('is-open');
+    document.getElementById('mobileSheetBackdrop')?.classList.remove('is-open');
 }
 
-function toggleSidePanel(panelId, renderFn) {
-    const panel = document.getElementById(panelId);
-    if (panel && panel.style.display !== 'none') showChartsView();
-    else showSidePanel(panelId, renderFn);
+// Backward-compatible navigation helpers used across panels / buttons
+function showChartsView() { switchWorkspace('overview'); }
+function resetViews() { switchWorkspace('overview'); }
+function closeProgressArea() { switchWorkspace('overview'); }
+function closeOverAllocatedView() { switchWorkspace('overview'); }
+function toggleProgressArea() { switchWorkspace(activeWorkspaceKey === 'progress' ? 'overview' : 'progress'); }
+function openOverAllocatedView() { switchWorkspace('over'); }
+function toggleZ93Area() { switchWorkspace(activeWorkspaceKey === 'z93' ? 'overview' : 'z93'); }
+function toggleIncomingArea() { switchWorkspace(activeWorkspaceKey === 'incoming' ? 'overview' : 'incoming'); }
+function toggleTransferArea() { switchWorkspace(activeWorkspaceKey === 'transfer' ? 'overview' : 'transfer'); }
+function toggleWarehouse3DArea() { switchWorkspace(activeWorkspaceKey === 'warehouse3d' ? 'overview' : 'warehouse3d'); }
+function toggleSidebar() { toggleMobileMoreSheet(); }
+function closeSidebarMobile() { closeMobileMoreSheet(); }
+function toggleAreaFromSidebar(panelId) {
+    const reverseMap = {
+        progressArea: 'progress',
+        z93Area: 'z93',
+        incomingArea: 'incoming',
+        transferArea: 'transfer',
+        warehouse3dArea: 'warehouse3d',
+        tableSection: 'diary',
+        overAllocatedArea: 'over'
+    };
+    switchWorkspace(reverseMap[panelId] || 'overview');
 }
 
-function closeProgressArea() { showChartsView(); }
-function closeOverAllocatedView() { showChartsView(); }
-function toggleProgressArea() { toggleSidePanel('progressArea', showProgressGrid); }
-function openOverAllocatedView() { showSidePanel('overAllocatedArea', renderOverAllocatedTable); }
-function toggleZ93Area() { toggleSidePanel('z93Area', showZ93Grid); }
-function toggleIncomingArea() { toggleSidePanel('incomingArea', showIncomingGrid); }
-function toggleTransferArea() { toggleSidePanel('transferArea', showTransferGrid); }
-function toggleWarehouse3DArea() { toggleSidePanel('warehouse3dArea', () => { if (window.Warehouse3D) Warehouse3D.open(); }); }
-
-function toggleSidebar() {
-    const wrapper = document.getElementById('wrapper');
-    wrapper.classList.toggle('toggled');
-    if (window.innerWidth < 992) {
-        document.body.classList.toggle('sidebar-open-mobile', wrapper.classList.contains('toggled'));
-    }
-}
-function closeSidebarMobile() {
-    if (window.innerWidth < 992) {
-        document.getElementById('wrapper').classList.remove('toggled');
-        document.body.classList.remove('sidebar-open-mobile');
-    }
-}
-function setActiveSidebarItem(el) {
-    document.querySelectorAll('.sidebar-item').forEach(item => item.classList.remove('active'));
-    if (el) el.classList.add('active');
-}
-
-function resetViews(el) {
-    showChartsView();
-    setActiveSidebarItem(el || document.querySelector('.sidebar-item[data-panel="home"]'));
-    closeSidebarMobile();
-}
-
-function toggleAreaFromSidebar(panelId, el) {
-    switch (panelId) {
-        case 'progressArea': toggleProgressArea(); break;
-        case 'z93Area': toggleZ93Area(); break;
-        case 'incomingArea': toggleIncomingArea(); break;
-        case 'transferArea': toggleTransferArea(); break;
-        case 'warehouse3dArea': toggleWarehouse3DArea(); break;
-    }
-    setActiveSidebarItem(el);
-    if (panelId === 'progressArea' || panelId === 'warehouse3dArea') setMobileNavActive(panelId);
-    else setMobileNavActive('menu');
-    closeSidebarMobile();
-}
-
-// -------------------- BẢO MẬT MẬT KHẨU --------------------
+// -------------------- PASSWORD SECURITY --------------------
 function openPasswordModal(actionType = 'progress') {
     pendingSaveAction = actionType;
     if (isUserAuthenticated) {
@@ -509,26 +664,22 @@ function executePendingAction() {
 }
 
 function unlockDiary() {
-    showSidePanel('tableSection', updateTableView);
-    const btn = document.getElementById('btnUnlockDiary');
-    if (btn) {
-        btn.innerHTML = '<i class="fa-solid fa-lock-open" style="color: #10b981;"></i> Nhật Ký (Đã Mở)';
-        setActiveSidebarItem(btn);
-    }
-    closeSidebarMobile();
+    const ico = document.getElementById('icoUnlockDiary');
+    const lbl = document.getElementById('lblUnlockDiary');
+    if (ico) ico.className = 'fa-solid fa-lock-open text-emerald';
+    if (lbl) lbl.textContent = 'Nhật Ký Nhập Xuất (Đã Mở)';
+    switchWorkspace('diary');
 }
 
 function unlockOverAllocated() {
-    openOverAllocatedView();
-    const btn = document.getElementById('btnUnlockOver');
-    if (btn) {
-        btn.innerHTML = '<i class="fa-solid fa-lock-open" style="color: #10b981;"></i> Lệnh Cấp Dư (Đã Mở)';
-        setActiveSidebarItem(btn);
-    }
-    closeSidebarMobile();
+    const ico = document.getElementById('icoUnlockOver');
+    const lbl = document.getElementById('lblUnlockOver');
+    if (ico) ico.className = 'fa-solid fa-lock-open text-emerald';
+    if (lbl) lbl.textContent = 'Xử Lý Lệnh Cấp Dư (Đã Mở)';
+    switchWorkspace('over');
 }
 
-// -------------------- MODAL CẤU HÌNH API GOOGLE SHEETS --------------------
+// -------------------- GOOGLE SHEETS API CONFIG MODAL --------------------
 async function openApiConfigModal() {
     document.getElementById('apiUrlInput').value = getApiUrl();
     const cached = await SteelCache.get();

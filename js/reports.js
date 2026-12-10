@@ -41,6 +41,7 @@ function exportReportPDF(reportType) {
     let dataToPrint = [];
     let columns = [];
     const dateMode = document.getElementById('dateMode').value;
+    const isDerivedAllTime = (dateMode === 'all' || (typeof hasActiveDateSelection === 'function' && !hasActiveDateSelection()));
 
     if (reportType === 'TON') {
         title = "BÁO CÁO TỒN KHO THÉP CHI TIẾT";
@@ -52,14 +53,14 @@ function exportReportPDF(reportType) {
         }
         columns = ['Phân Nhóm', 'Mã Vật Tư', 'Tên Vật Tư', 'Quy Cách (Batch)', 'Khối Lượng Tồn', 'ĐVT', 'S.Lượng', 'ĐVT2', 'Plant', 'Ghi Chú', 'Dự Án'];
     } else if (reportType === 'NHAP') {
-        title = (dateMode === 'all') ? "BÁO CÁO TỔNG HỢP SẢN LƯỢNG THÉP NHẬP" : "BÁO CÁO NHẬT KÝ THÉP NHẬP (TRONG KỲ)";
+        title = isDerivedAllTime ? "BÁO CÁO TỔNG HỢP SẢN LƯỢNG THÉP NHẬP" : "BÁO CÁO NHẬT KÝ THÉP NHẬP (TRONG KỲ)";
         if (selectedTransKeys.size > 0) {
             dataToPrint = currentTransDetailData.filter(r => selectedTransKeys.has(getTransKey(r)));
             title += " (CÁC MÃ ĐÃ CHỌN LỌC)";
         } else {
             dataToPrint = currentTransDetailData;
         }
-        columns = (dateMode === 'all')
+        columns = isDerivedAllTime
             ? ['Mã Vật Tư', 'Tên Vật Tư', 'Quy Cách', 'Khối Lượng Nhập', 'ĐVT', 'S.Lượng', 'ĐVT2', 'Dự Án']
             : ['Ngày', 'Mã Vật Tư', 'Tên Vật Tư', 'Quy Cách', 'K.Lượng Nhập', 'ĐVT', 'S.Lượng', 'ĐVT2', 'Dự Án'];
     } else if (reportType === 'XUAT') {
@@ -100,18 +101,20 @@ function exportReportPDF(reportType) {
 
     const isMobile = window.innerWidth < 768;
     let chartHtml = '';
-    if (!isMobile && charts['mainBarChart'] && charts['projectPieChart']) {
-        chartHtml = `
-            <div style="display: flex; justify-content: space-between; margin-bottom: 15px; width: 100%; gap: 10px;">
-                <div style="flex: 2; border: 1px solid #ccc; border-radius: 8px; padding: 10px; text-align: center;">
-                    <h5 style="font-size: 11px; color: #1a365d; margin: 0 0 5px 0;">KHỐI LƯỢNG (TẤN)</h5>
-                    <img src="${charts['mainBarChart'].toBase64Image()}" style="width: 100%; height: auto; max-height: 180px; object-fit: contain;" />
-                </div>
-                <div style="flex: 1; border: 1px solid #ccc; border-radius: 8px; padding: 10px; text-align: center;">
-                    <h5 style="font-size: 11px; color: #1a365d; margin: 0 0 5px 0;">TỶ LỆ (TẤN)</h5>
-                    <img src="${charts['projectPieChart'].toBase64Image()}" style="width: 100%; height: auto; max-height: 180px; object-fit: contain;" />
-                </div>
-            </div>`;
+    if (!isMobile && charts['mainBarChart'] && charts['projectPieChart'] && charts['mainBarChart'].width > 50 && charts['projectPieChart'].width > 50) {
+        try {
+            chartHtml = `
+                <div style="display: flex; justify-content: space-between; margin-bottom: 15px; width: 100%; gap: 10px;">
+                    <div style="flex: 2; border: 1px solid #ccc; border-radius: 8px; padding: 10px; text-align: center;">
+                        <h5 style="font-size: 11px; color: #1a365d; margin: 0 0 5px 0;">KHỐI LƯỢNG (TẤN)</h5>
+                        <img src="${charts['mainBarChart'].toBase64Image()}" style="width: 100%; height: auto; max-height: 180px; object-fit: contain;" />
+                    </div>
+                    <div style="flex: 1; border: 1px solid #ccc; border-radius: 8px; padding: 10px; text-align: center;">
+                        <h5 style="font-size: 11px; color: #1a365d; margin: 0 0 5px 0;">TỶ LỆ (TẤN)</h5>
+                        <img src="${charts['projectPieChart'].toBase64Image()}" style="width: 100%; height: auto; max-height: 180px; object-fit: contain;" />
+                    </div>
+                </div>`;
+        } catch (e) {}
     }
 
     let rowsHtml = '';
@@ -124,7 +127,7 @@ function exportReportPDF(reportType) {
         const altQ = getCleanAltQty(r.name, r.spec || r.batch, r.altQty, r.qty);
         rowsHtml += `<tr style="background-color: ${bgRow};">`;
 
-        if (reportType === 'TON' || (reportType === 'NHAP' && dateMode === 'all')) {
+        if (reportType === 'TON' || (reportType === 'NHAP' && isDerivedAllTime)) {
             if (reportType === 'TON') rowsHtml += `<td style="text-align: center;">${escapeHtml(r.category || '')}</td>`;
             rowsHtml += `<td style="text-align: center;">${escapeHtml(r.code)}</td>`;
             rowsHtml += `<td style="text-align: left; font-weight: 500;">${escapeHtml(r.name)}</td>`;
@@ -142,7 +145,7 @@ function exportReportPDF(reportType) {
             rowsHtml += `<td style="text-align: left;">${escapeHtml(r.project)}</td>`;
             totalQty += q;
             totalAltQty += altQ;
-        } else if (reportType === 'XUAT' || (reportType === 'NHAP' && dateMode !== 'all')) {
+        } else if (reportType === 'XUAT' || (reportType === 'NHAP' && !isDerivedAllTime)) {
             rowsHtml += `<td style="text-align: center;">${escapeHtml(r.date)}</td>`;
             rowsHtml += `<td style="text-align: center;">${escapeHtml(r.code)}</td>`;
             rowsHtml += `<td style="text-align: left; font-weight: 500;">${escapeHtml(r.name)}</td>`;
@@ -175,7 +178,7 @@ function exportReportPDF(reportType) {
         rowsHtml += `</tr>`;
     });
 
-    const colspanLeft = (reportType === 'TON') ? 4 : ((reportType === 'XUAT' || reportType === 'NHAT_KY') ? 5 : ((reportType === 'NHAP' && dateMode !== 'all') ? 4 : 3));
+    const colspanLeft = (reportType === 'TON') ? 4 : ((reportType === 'XUAT' || reportType === 'NHAT_KY') ? 5 : ((reportType === 'NHAP' && !isDerivedAllTime) ? 4 : 3));
     const html = `<!DOCTYPE html><html><head><title>${title}</title>
         <style>
             * { box-sizing: border-box; }

@@ -1,706 +1,946 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#e5484d">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Kho Thép VT02">
-  <title>Dashboard Tồn Kho Thép - VT02</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="DDC Shipyard · VT02">
+  <title>DDC Shipyard · Quản Trị Kho Thép VT02</title>
   <link rel="icon" href="https://daidung.com/daidung-content/uploads/2022/11/logo-01.png" type="image/png">
+
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('STEEL_OS_THEME_V2') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Fonts: Plus Jakarta Sans + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- Vendor CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-  <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
 
-  <!-- App CSS -->
+  <!-- Ground-Up SteelOS Design System -->
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <!-- Non-blocking top progress bar -->
+  <!-- Ambient Mesh Background -->
+  <div class="os-ambient-bg no-print" aria-hidden="true">
+    <div class="os-orb os-orb-1"></div>
+    <div class="os-orb os-orb-2"></div>
+    <div class="os-grid-pattern"></div>
+  </div>
+
+  <!-- Non-blocking Top Sync Progress Bar -->
   <div id="topLoadingBar"></div>
 
-  <div id="wrapper">
-    <!-- Overlay for mobile sidebar -->
-    <div id="sidebar-backdrop" onclick="toggleSidebar()"></div>
-
-    <!-- Sidebar -->
-    <div id="sidebar-wrapper">
-      <div class="sidebar-heading">
-        <img src="https://daidung.com/daidung-content/uploads/2024/08/DDC-Logo-White.png" alt="DDC Logo" style="height: 44px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));" onerror="this.style.display='none'">
-        <button class="sidebar-collapse-btn" onclick="toggleSidebar()" title="Ẩn/Hiện menu">
-          <i class="fa-solid fa-bars"></i>
-        </button>
+  <!-- ============================================================
+       TIER 1: UNIFIED GLASS COMMAND HEADER & HORIZONTAL DOCK
+       ============================================================ -->
+  <header class="os-header no-print">
+    <div class="os-brand" onclick="switchWorkspace('overview')" title="Về Tổng Quan">
+      <div class="os-brand-logo">
+        <img src="https://daidung.com/daidung-content/uploads/2022/11/logo-01.png" alt="DDC" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <span class="os-brand-fallback" style="display:none;"><i class="fa-solid fa-layer-group"></i></span>
       </div>
-
-      <div class="list-group list-group-flush">
-        <a href="#" class="sidebar-item active" data-panel="home" onclick="resetViews(this); return false;">
-          <i class="fa-solid fa-house"></i> Trang Chủ (Tổng Quan)
-        </a>
-
-        <a href="#" class="sidebar-item" id="btnUnlockDiary" onclick="openPasswordModal('unlock_diary'); closeSidebarMobile(); return false;">
-          <i class="fa-solid fa-lock" style="color: #f59e0b;"></i> Nhật Ký Nhập Xuất
-        </a>
-
-        <a href="#" class="sidebar-item" id="btnUnlockOver" onclick="openPasswordModal('unlock_over'); closeSidebarMobile(); return false;">
-          <i class="fa-solid fa-lock" style="color: #f59e0b;"></i> Tab Nội Bộ <span id="txtTotalOver" class="badge bg-danger ms-auto d-none">0</span>
-        </a>
-
-        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('progressArea', this); return false;">
-          <i class="fa-solid fa-chart-line" style="color: #2b6cb0;"></i> Tiến Độ Cấp Thép
-        </a>
-
-        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('warehouse3dArea', this); return false;">
-          <i class="fa-solid fa-cube" style="color: #38bdf8;"></i> Kho 3D (Sơ Đồ)
-        </a>
-
-        <a href="https://script.google.com/macros/s/AKfycbx_oCGxTvLjw49LXKXtyR8mXijdgH-w3T-_HHIiIb8m1K3sJfJW_x8mJRfoTw4nVbuD/exec" target="_blank" rel="noopener" class="sidebar-item">
-          <i class="fa-solid fa-map-location-dot" style="color: #ff69b4;"></i> Theo Dõi Tiến Độ DA
-        </a>
-
-        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('z93Area', this); return false;">
-          <i class="fa-solid fa-industry" style="color: #9f7aea;"></i> Khối Lượng Z93
-        </a>
-
-        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('incomingArea', this); return false;">
-          <i class="fa-solid fa-truck-fast" style="color: #10b981;"></i> Kế Hoạch Hàng Về
-        </a>
-
-        <a href="#" class="sidebar-item" onclick="toggleAreaFromSidebar('transferArea', this); return false;">
-          <i class="fa-solid fa-right-left" style="color: #f59e0b;"></i> Điều Chuyển (Block)
-        </a>
-
-        <a href="https://script.google.com/macros/s/AKfycbyW9fLwEXojWtdJ3foMZiaECAIE9uS_pZjNUHhiEPpUbkUxl2daHvAWaIi-1Ami-moE/exec" target="_blank" rel="noopener" class="sidebar-item">
-          <i class="fa-solid fa-boxes-stacked" style="color: #06b6d4;"></i> Remain
-        </a>
-      </div>
-
-      <!-- Connection Status Footer -->
-      <div class="sidebar-footer no-print">
-        <button class="connection-pill" onclick="openApiConfigModal()" title="Cấu hình kết nối Google Sheets API">
-          <span id="connStatusDot" class="status-dot snapshot"></span>
-          <div class="flex-grow-1 text-truncate">
-            <div id="connStatusText" class="text-truncate">Dữ liệu Snapshot</div>
-            <div id="connStatusSub" style="font-size: 0.72rem; color: #94a3b8;">Bấm để kết nối Sheet Live</div>
-          </div>
-          <i class="fa-solid fa-gear text-secondary"></i>
-        </button>
+      <div class="os-brand-text">
+        <div class="os-brand-title"><span>DDC</span> Shipyard <small class="os-unit-pill">VT02</small></div>
+        <div class="os-brand-sub">Quản Trị Kho Thép &amp; Bãi 3D</div>
       </div>
     </div>
-    <!-- End Sidebar -->
 
-    <!-- Page Content -->
-    <div id="page-content-wrapper">
-      <div class="container-fluid dashboard-container">
-        <!-- Main Header -->
-        <div class="main-header d-flex flex-column flex-md-row justify-content-between align-items-center screen-only">
-          <div class="d-flex align-items-center mb-3 mb-md-0 w-100">
-            <button class="btn btn-light me-3" onclick="toggleSidebar()" title="Ẩn/Hiện menu" style="font-size: 1.15rem; width: 50px; height: 50px; border-radius: 16px; flex-shrink: 0;">
-              <i class="fa-solid fa-bars"></i>
+    <!-- Primary Workspace Navigation Dock (Desktop) -->
+    <nav class="os-nav-dock" aria-label="Không gian làm việc">
+      <button type="button" class="os-nav-tab active" data-view="overview" onclick="switchWorkspace('overview')">
+        <i class="fa-solid fa-chart-pie"></i>
+        <span>Tổng Quan</span>
+      </button>
+
+      <button type="button" class="os-nav-tab" data-view="warehouse3d" onclick="switchWorkspace('warehouse3d')">
+        <i class="fa-solid fa-cube text-orange"></i>
+        <span>Kho 3D</span>
+        <em class="os-nav-chip chip-red">TWIN</em>
+      </button>
+
+      <button type="button" class="os-nav-tab" data-view="progress" onclick="switchWorkspace('progress')">
+        <i class="fa-solid fa-bolt text-orange"></i>
+        <span>Tiến Độ Cấp</span>
+        <em class="os-nav-chip" id="navBadgeProgress" style="display:none;">0</em>
+      </button>
+
+      <button type="button" class="os-nav-tab" data-view="incoming" onclick="switchWorkspace('incoming')">
+        <i class="fa-solid fa-truck-ramp-box text-orange"></i>
+        <span>Hàng Về</span>
+        <em class="os-nav-chip" id="navBadgeIncoming" style="display:none;">0</em>
+      </button>
+
+      <button type="button" class="os-nav-tab" data-view="transfer" onclick="switchWorkspace('transfer')">
+        <i class="fa-solid fa-arrow-right-arrow-left text-orange"></i>
+        <span>Block</span>
+        <em class="os-nav-chip" id="navBadgeTransfer" style="display:none;">0</em>
+      </button>
+
+      <button type="button" class="os-nav-tab" data-view="z93" onclick="switchWorkspace('z93')">
+        <i class="fa-solid fa-diagram-project text-rose"></i>
+        <span>Z93</span>
+      </button>
+
+      <!-- Admin & External Tools Dropdown -->
+      <div class="dropdown os-nav-dropdown">
+        <button type="button" class="os-nav-tab dropdown-toggle" id="osAdminDropdownBtn" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="fa-solid fa-shield-halved text-rose"></i>
+          <span>Quản Trị</span>
+          <span id="txtTotalOver" class="os-alert-badge d-none">0</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end os-dropdown-menu" aria-labelledby="osAdminDropdownBtn">
+          <li class="os-dropdown-label">TRA CỨU &amp; NHẬT KÝ NỘI BỘ</li>
+          <li>
+            <button type="button" class="os-dropdown-item" onclick="openInventoryModal()">
+              <span class="os-dd-ico bg-sky-soft"><i class="fa-solid fa-boxes-stacked"></i></span>
+              <span class="os-dd-txt">
+                <strong>Tra Cứu Tồn Kho Chi Tiết</strong>
+                <small>Lọc theo độ dày, batch, dự án &amp; xuất Excel/PDF</small>
+              </span>
             </button>
-            <div class="text-start flex-grow-1">
-              <h2 class="fs-4 fs-md-2 m-0 fw-bold" style="text-shadow: 2px 2px 4px rgba(0,0,0,0.4);">
-                <i class="fa-solid fa-layer-group me-2"></i> BÁO CÁO NHẬP XUẤT &amp; TỒN KHO THÉP
-              </h2>
-              <p class="m-0 text-white-50 mt-1 fw-bold">
-                <i class="fa-solid fa-users me-2"></i> PIC: <strong class="text-white">Tuấn Anh, Hải</strong> &nbsp;|&nbsp; Quản lý theo Dự Án
-              </p>
-            </div>
-          </div>
-          <div class="d-flex header-buttons gap-2 flex-shrink-0">
-            <button class="btn btn-light fw-bold no-print" id="btnRefreshData" onclick="refreshData(true)">
-              <i class="fa-solid fa-rotate me-2"></i>Làm mới
+          </li>
+          <li>
+            <button type="button" class="os-dropdown-item" id="btnUnlockDiary" onclick="openPasswordModal('unlock_diary')">
+              <span class="os-dd-ico bg-amber-soft"><i class="fa-solid fa-lock" id="icoUnlockDiary"></i></span>
+              <span class="os-dd-txt">
+                <strong id="lblUnlockDiary">Nhật Ký Nhập Xuất (Sheet 1)</strong>
+                <small>Sổ cái giao dịch toàn hệ thống</small>
+              </span>
             </button>
-            <button class="btn btn-print fw-bold no-print" onclick="window.print()">
-              <i class="fa-solid fa-camera me-2"></i>In Tổng Quan
+          </li>
+          <li>
+            <button type="button" class="os-dropdown-item" id="btnUnlockOver" onclick="openPasswordModal('unlock_over')">
+              <span class="os-dd-ico bg-rose-soft"><i class="fa-solid fa-lock" id="icoUnlockOver"></i></span>
+              <span class="os-dd-txt">
+                <strong id="lblUnlockOver">Xử Lý Lệnh Cấp Dư (Nội Bộ)</strong>
+                <small>Khấu trừ &amp; chuyển bù khối lượng giữa các phiếu</small>
+              </span>
+              <span id="txtTotalOverMenu" class="badge bg-danger ms-auto d-none">0</span>
             </button>
+          </li>
+          <li><hr class="os-dropdown-divider"></li>
+          <li class="os-dropdown-label">LIÊN KẾT HỆ SINH THÁI DDC</li>
+          <li>
+            <a class="os-dropdown-item" href="https://script.google.com/macros/s/AKfycbx_oCGxTvLjw49LXKXtyR8mXijdgH-w3T-_HHIiIb8m1K3sJfJW_x8mJRfoTw4nVbuD/exec" target="_blank" rel="noopener">
+              <span class="os-dd-ico bg-violet-soft"><i class="fa-solid fa-map-location-dot"></i></span>
+              <span class="os-dd-txt">
+                <strong>Theo Dõi Tiến Độ Dự Án</strong>
+                <small>Mở cổng theo dõi tiến độ DA</small>
+              </span>
+              <i class="fa-solid fa-arrow-up-right-from-square os-dd-ext"></i>
+            </a>
+          </li>
+          <li>
+            <a class="os-dropdown-item" href="https://script.google.com/macros/s/AKfycbyW9fLwEXojWtdJ3foMZiaECAIE9uS_pZjNUHhiEPpUbkUxl2daHvAWaIi-1Ami-moE/exec" target="_blank" rel="noopener">
+              <span class="os-dd-ico bg-cyan-soft"><i class="fa-solid fa-cubes"></i></span>
+              <span class="os-dd-txt">
+                <strong>Hệ Thống Thép Dư (Remain)</strong>
+                <small>Mở trang quản lý phôi &amp; thép dư</small>
+              </span>
+              <i class="fa-solid fa-arrow-up-right-from-square os-dd-ext"></i>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <!-- Right Utility Capsule -->
+    <div class="os-header-right">
+      <!-- Live Google Sheet Connection Pill -->
+      <button type="button" class="os-conn-btn" onclick="openApiConfigModal()" title="Cấu hình kết nối Google Sheets Live API">
+        <span id="connStatusDot" class="status-dot snapshot"></span>
+        <span class="os-conn-info">
+          <strong id="connStatusText">Snapshot</strong>
+          <small id="connStatusSub">Cấu hình API</small>
+        </span>
+      </button>
+
+      <!-- Quick Inventory Search Button -->
+      <button type="button" class="os-util-btn os-hide-sm" onclick="openInventoryModal()" title="Tra cứu Tồn Kho chi tiết">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <span>Tồn Kho</span>
+      </button>
+
+      <!-- Refresh Button -->
+      <button type="button" class="os-util-btn" id="btnRefreshData" onclick="refreshData(true)" title="Đồng bộ dữ liệu mới nhất">
+        <i class="fa-solid fa-arrows-rotate"></i>
+        <span class="os-hide-md">Đồng bộ</span>
+      </button>
+
+      <!-- Theme Switcher (Dark Obsidian <-> Light Daylight) -->
+      <button type="button" class="os-icon-btn" id="btnThemeToggle" onclick="toggleAppTheme()" title="Chuyển chế độ Sáng / Tối">
+        <i class="fa-solid fa-sun" id="icoThemeToggle"></i>
+      </button>
+
+      <!-- Print Overview -->
+      <button type="button" class="os-icon-btn os-hide-sm" onclick="window.print()" title="In báo cáo tổng quan">
+        <i class="fa-solid fa-print"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================
+       TIER 2: GLOBAL TELEMETRY FILTER & SCOPE BAR
+       ============================================================ -->
+  <section class="os-scope-bar no-print" id="globalScopeBar">
+    <!-- Material Type Segmented Switcher -->
+    <div class="os-seg-group" role="group" aria-label="Nhóm vật tư">
+      <input type="radio" class="btn-check" name="globalSteelType" id="tabAll" autocomplete="off" checked onchange="changeSteelType('ALL')">
+      <label class="os-seg-pill" for="tabAll"><i class="fa-solid fa-layer-group"></i><span>Tất cả VT</span></label>
+
+      <input type="radio" class="btn-check" name="globalSteelType" id="tabTam" autocomplete="off" onchange="changeSteelType('TAM')">
+      <label class="os-seg-pill" for="tabTam"><i class="fa-solid fa-square-full"></i><span>Thép tấm</span></label>
+
+      <input type="radio" class="btn-check" name="globalSteelType" id="tabHinh" autocomplete="off" onchange="changeSteelType('HINH')">
+      <label class="os-seg-pill" for="tabHinh"><i class="fa-solid fa-shapes"></i><span>Thép hình</span></label>
+    </div>
+
+    <div class="os-scope-divider"></div>
+
+    <!-- Time Filter -->
+    <div class="os-filter-group">
+      <span class="os-filter-tag"><i class="fa-regular fa-calendar"></i> Kỳ báo cáo</span>
+      <select id="dateMode" class="form-select os-select-sm" onchange="updateDateInput()">
+        <option value="all">Từ Tháng 1/2026</option>
+        <option value="date">Theo Ngày</option>
+        <option value="week">Theo Tuần</option>
+        <option value="month">Theo Tháng</option>
+      </select>
+    </div>
+
+    <div class="os-filter-group" id="dateInputContainer" style="display:none;"></div>
+
+    <!-- Project Filter -->
+    <div class="os-filter-group os-filter-project">
+      <span class="os-filter-tag"><i class="fa-regular fa-building"></i> Dự án</span>
+      <div class="os-select2-wrap">
+        <select id="projectFilter" class="form-select os-select-sm" onchange="filterData()">
+          <option value="ALL">-- Tất cả Dự án --</option>
+        </select>
+      </div>
+    </div>
+
+    <button type="button" class="os-reset-pill" onclick="resetFilters()" title="Đặt lại toàn bộ bộ lọc">
+      <i class="fa-solid fa-rotate-left"></i><span>Đặt lại</span>
+    </button>
+
+    <div class="os-pic-tag ms-auto os-hide-lg">
+      <span class="os-live-pulse"></span>
+      <span>PIC: <strong>Tuấn Anh · Hải</strong></span>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       MAIN MULTI-WORKSPACE VIEWPORT
+       ============================================================ -->
+  <main class="os-main">
+    <!-- Print Header (only visible when printing) -->
+    <div class="print-only pdf-title-container">
+      <h1 class="pdf-title" style="font-weight: 800; text-transform: uppercase;">BÁO CÁO NHẬP XUẤT VÀ TỒN KHO THÉP - VT02</h1>
+      <div style="font-style: italic; font-size: 14px;">Chi tiết Dự án &amp; Tháng | PIC: Tuấn Anh, Hải</div>
+    </div>
+
+    <!-- ==========================================================
+         WORKSPACE 1: TỔNG QUAN (EXECUTIVE ANALYTICS & INTELLIGENCE)
+         ========================================================== -->
+    <section id="overviewWorkspace" class="os-workspace is-active">
+      <!-- 4-Card Executive Telemetry Strip (White · Orange · Red) -->
+      <div class="os-telemetry-grid">
+        <!-- Card 1: Tổng Nhập (Vibrant Orange) -->
+        <article class="os-stat-card accent-orange" onclick="openTransactionModal('NHAP')" title="Bấm để xem chi tiết Thép Nhập & Xuất PDF/Excel">
+          <div class="os-stat-head">
+            <span class="os-stat-title" id="titleTotalIn">TỔNG THÉP NHẬP (TỒN + XUẤT)</span>
+            <span class="os-stat-ico ico-orange"><i class="fa-solid fa-arrow-down-long"></i></span>
+          </div>
+          <div class="os-stat-value-wrap">
+            <h2 class="os-stat-number" id="txtTotalIn">0</h2>
+            <span class="os-stat-unit">KG</span>
+          </div>
+          <div class="os-stat-bar"><div class="os-stat-bar-fill fill-orange" style="width: 100%;"></div></div>
+          <div class="os-stat-foot">
+            <span class="os-stat-ton" id="subTonIn">≈ 0.0 Tấn</span>
+            <span class="os-stat-action">Chi tiết &amp; PDF <i class="fa-solid fa-arrow-up-right-from-square"></i></span>
+          </div>
+        </article>
+
+        <!-- Card 2: Tổng Xuất (DDC Crimson Red) -->
+        <article class="os-stat-card accent-red" onclick="openTransactionModal('XUAT')" title="Bấm để xem nhật ký Thép Xuất & Xuất PDF/Excel">
+          <div class="os-stat-head">
+            <span class="os-stat-title">TỔNG THÉP ĐÃ XUẤT</span>
+            <span class="os-stat-ico ico-red"><i class="fa-solid fa-arrow-up-long"></i></span>
+          </div>
+          <div class="os-stat-value-wrap">
+            <h2 class="os-stat-number" id="txtTotalOut">0</h2>
+            <span class="os-stat-unit">KG</span>
+          </div>
+          <div class="os-stat-bar"><div class="os-stat-bar-fill fill-red" id="barOutPct" style="width: 0%;"></div></div>
+          <div class="os-stat-foot">
+            <span class="os-stat-ton" id="subTonOut">≈ 0.0 Tấn</span>
+            <span class="os-stat-pill pill-red" id="badgeOutRate">0.0% Giải ngân</span>
+          </div>
+        </article>
+
+        <!-- Card 3: Tồn Kho Hiện Tại (Warm Amber-Orange) -->
+        <article class="os-stat-card accent-amber" onclick="openInventoryModal()" title="Bấm để tra cứu Tồn Kho chi tiết theo Độ dày, Batch, Dự án">
+          <div class="os-stat-head">
+            <span class="os-stat-title">TỒN KHO HIỆN TẠI</span>
+            <span class="os-stat-ico ico-amber"><i class="fa-solid fa-cubes-stacked"></i></span>
+          </div>
+          <div class="os-stat-value-wrap">
+            <h2 class="os-stat-number" id="txtBalance">0</h2>
+            <span class="os-stat-unit">KG</span>
+          </div>
+          <div class="os-stat-bar"><div class="os-stat-bar-fill fill-amber" id="barBalPct" style="width: 0%;"></div></div>
+          <div class="os-stat-foot">
+            <span class="os-stat-ton" id="subTonBal">≈ 0.0 Tấn</span>
+            <span class="os-stat-pill pill-amber" id="badgeBalRate">0.0% Lưu kho</span>
+          </div>
+        </article>
+
+        <!-- Card 4: Operational & Digital Twin Pulse (Red-Orange Brand) -->
+        <article class="os-stat-card accent-brand" onclick="switchWorkspace('warehouse3d')" title="Bấm để mở Sơ Đồ Kho 3D Digital Twin">
+          <div class="os-stat-head">
+            <span class="os-stat-title">CHỈ SỐ VẬN HÀNH &amp; KHO 3D</span>
+            <span class="os-stat-ico ico-red"><i class="fa-solid fa-cube"></i></span>
+          </div>
+          <div class="os-pulse-metrics">
+            <div class="os-pulse-item">
+              <small>Dự án hoạt động</small>
+              <strong id="kpiActiveProjects">0</strong>
+            </div>
+            <div class="os-pulse-item">
+              <small>Ô bãi 3D có hàng</small>
+              <strong class="text-orange" id="kpi3dOccupied">0/46</strong>
+            </div>
+            <div class="os-pulse-item">
+              <small>Lệnh đang cấp</small>
+              <strong class="text-rose" id="kpiOpenTickets">0</strong>
+            </div>
+          </div>
+          <div class="os-stat-foot mt-auto">
+            <span class="os-stat-ton">DDC Shipyard · 150m × 18m</span>
+            <span class="os-stat-action text-rose">Mở Kho 3D <i class="fa-solid fa-arrow-right"></i></span>
+          </div>
+        </article>
+      </div>
+
+      <!-- Asymmetric Split Analytics Grid (7 cols Ranked Bar / 5 cols Donut + Interactive Project Leaderboard) -->
+      <div class="os-analytics-grid" id="chartsArea">
+        <!-- Left: Horizontal Ranked Project Comparison Chart -->
+        <div class="os-glass-card os-chart-main-card">
+          <div class="os-card-header">
+            <div>
+              <div class="os-eyebrow"><i class="fa-solid fa-ranking-star me-1 text-orange"></i>PHÂN TÍCH QUY MÔ DỰ ÁN</div>
+              <h3 class="os-card-title">Khối Lượng Nhập · Xuất · Tồn Theo Dự Án (Tấn)</h3>
+            </div>
+            <div class="os-card-controls no-print">
+              <div class="os-mini-tabs" id="projectChartLimitTabs">
+                <button type="button" class="os-mini-tab active" data-limit="12" onclick="setProjectChartLimit(12, this)">Top 12</button>
+                <button type="button" class="os-mini-tab" data-limit="25" onclick="setProjectChartLimit(25, this)">Top 25</button>
+                <button type="button" class="os-mini-tab" data-limit="999" onclick="setProjectChartLimit(999, this)">Tất cả</button>
+              </div>
+            </div>
+          </div>
+          <div class="os-chart-scroll-box" id="mainBarScrollBox">
+            <div class="os-chart-canvas-wrap" id="mainBarCanvasWrap">
+              <canvas id="mainBarChart"></canvas>
+            </div>
+          </div>
+          <div class="os-card-hint no-print">
+            <span><i class="fa-solid fa-hand-pointer me-1 text-rose"></i>Mẹo: Bấm trực tiếp vào bất kỳ thanh dự án nào để lọc sâu theo dự án đó.</span>
+            <span id="projectChartCountInfo" class="os-mono-hint">0 dự án</span>
           </div>
         </div>
 
-        <div class="print-only pdf-title-container">
-          <h1 class="pdf-title" style="font-weight: 800; text-transform: uppercase;">BÁO CÁO NHẬP XUẤT VÀ TỒN KHO THÉP</h1>
-          <div style="font-style: italic; font-size: 14px;">Chi tiết Dự án &amp; Tháng | PIC: Tuấn Anh, Minh Anh</div>
-        </div>
-
-        <!-- BỘ LỌC TỔNG QUAN / THÉP TẤM / THÉP HÌNH -->
-        <div class="row mb-3 screen-only no-print">
-          <div class="col-12 d-flex justify-content-center">
-            <div class="steel-type-switcher bg-white p-2 rounded-pill shadow-sm border d-inline-flex align-items-center flex-wrap justify-content-center" style="gap: 5px;">
-              <span class="steel-type-label fw-bold text-secondary me-3 ms-3"><i class="fa-solid fa-filter me-1"></i> LỌC VẬT TƯ:</span>
-              <input type="radio" class="btn-check" name="globalSteelType" id="tabAll" autocomplete="off" checked onchange="changeSteelType('ALL')">
-              <label class="btn btn-outline-danger border-0 rounded-pill fw-bold px-4 py-2" for="tabAll"><i class="fa-solid fa-layer-group me-2"></i>TỔNG QUAN</label>
-              <input type="radio" class="btn-check" name="globalSteelType" id="tabTam" autocomplete="off" onchange="changeSteelType('TAM')">
-              <label class="btn btn-outline-danger border-0 rounded-pill fw-bold px-4 py-2" for="tabTam"><i class="fa-solid fa-note-sticky me-2"></i>THÉP TẤM</label>
-              <input type="radio" class="btn-check" name="globalSteelType" id="tabHinh" autocomplete="off" onchange="changeSteelType('HINH')">
-              <label class="btn btn-outline-danger border-0 rounded-pill fw-bold px-4 py-2" for="tabHinh"><i class="fa-solid fa-cubes me-2"></i>THÉP HÌNH</label>
+        <!-- Right Stack: Donut Structure + Interactive Project Leaderboard -->
+        <div class="os-analytics-side">
+          <!-- Modern Ring Donut Card -->
+          <div class="os-glass-card">
+            <div class="os-card-header mb-2">
+              <div>
+                <div class="os-eyebrow"><i class="fa-solid fa-chart-pie me-1 text-rose"></i>CƠ CẤU VẬT TƯ</div>
+                <h3 class="os-card-title" id="pieChartTitle">Tỷ Trọng Nhập / Xuất / Tồn</h3>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <!-- Filter Row -->
-        <div class="row filter-row align-items-end g-3 mb-4 no-print p-4 mx-0">
-          <div class="col-md-3">
-            <label class="form-label fw-bold text-dark small text-uppercase"><i class="fa-solid fa-filter me-1"></i> Lọc Thời Gian:</label>
-            <select id="dateMode" class="form-select bg-white" onchange="updateDateInput()">
-              <option value="all">Từ Tháng 1/2026</option>
-              <option value="date">Theo Ngày</option>
-              <option value="week">Theo Tuần</option>
-              <option value="month">Theo Tháng</option>
-            </select>
-          </div>
-          <div class="col-md-3" id="dateInputContainer" style="display:none;"></div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold text-dark small text-uppercase"><i class="fa-solid fa-building me-1"></i> Lọc Dự Án (Để xem chi tiết):</label>
-            <select id="projectFilter" class="form-select bg-white" onchange="filterData()">
-              <option value="ALL">-- Tất cả Dự án --</option>
-            </select>
-          </div>
-          <div class="col-md-2">
-            <button class="btn btn-outline-secondary w-100 mt-md-4 fw-bold" onclick="resetFilters()">
-              <i class="fa-solid fa-rotate-left me-1"></i> Xóa Bộ Lọc
-            </button>
-          </div>
-        </div>
-
-        <!-- Core Summary Cards (3) -->
-        <div class="row row-cols-1 row-cols-md-3 g-4 mb-4">
-          <div class="col">
-            <div class="summary-card bg-xuat" onclick="openTransactionModal('NHAP')" title="Bấm để xem danh sách Thép Nhập">
-              <span class="click-hint text-light"><i class="fa-solid fa-hand-pointer me-1"></i> Bấm xem &amp; Xuất PDF</span>
-              <div><p id="titleTotalIn">TỔNG THÉP NHẬP (KG)</p><h3 id="txtTotalIn">0</h3></div>
-              <i class="fa-solid fa-arrow-right-to-bracket"></i>
-            </div>
-          </div>
-          <div class="col">
-            <div class="summary-card bg-xuat" onclick="openTransactionModal('XUAT')" title="Bấm để xem danh sách Thép Xuất">
-              <span class="click-hint text-light"><i class="fa-solid fa-hand-pointer me-1"></i> Bấm xem &amp; Xuất PDF</span>
-              <div><p>TỔNG THÉP XUẤT (KG)</p><h3 id="txtTotalOut">0</h3></div>
-              <i class="fa-solid fa-arrow-right-from-bracket"></i>
-            </div>
-          </div>
-          <div class="col">
-            <div class="summary-card bg-xuat" onclick="openInventoryModal()" title="Bấm vào để tra cứu chi tiết tồn kho">
-              <span class="click-hint text-light"><i class="fa-solid fa-hand-pointer me-1"></i> Bấm xem &amp; Xuất PDF</span>
-              <div><p>TỔNG TỒN HIỆN TẠI</p><h3 id="txtBalance">0</h3></div>
-              <i class="fa-solid fa-cubes-stacked"></i>
-            </div>
-          </div>
-        </div>
-
-        <!-- Charts Area -->
-        <div class="row mb-4 g-4" id="chartsArea">
-          <div class="col-md-8">
-            <div class="chart-box h-100">
-              <h6 class="fw-bold text-center mb-3 text-primary text-uppercase fs-7 fs-md-6">KHỐI LƯỢNG NHẬP / XUẤT / TỒN GIỮA CÁC DỰ ÁN</h6>
-              <div class="chart-wrapper"><canvas id="mainBarChart"></canvas></div>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="chart-box h-100">
-              <h6 id="pieChartTitle" class="fw-bold text-center mb-3 text-primary text-uppercase fs-7 fs-md-6">TỶ LỆ NHẬP / XUẤT / TỒN</h6>
-              <div class="chart-wrapper"><canvas id="projectPieChart"></canvas></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- KHU VỰC KHO 3D (SƠ ĐỒ THÉP HÌNH / THÉP TẤM / REMAIN - GLASS HUD + X-RAY FOCUS) -->
-        <div class="row mb-4 g-4" id="warehouse3dArea" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100 p-2 p-md-3" style="border-top: 1px solid white; border-bottom: 6px solid #b91c1c;">
-              <!-- Full-Bleed 3D Stage với Floating Glassmorphic HUD -->
-              <div class="warehouse3d-stage" id="warehouse3dCanvasWrap">
-                <!-- Top-Left: Camera Presets -->
-                <div class="hud3d-topbar">
-                  <div class="hud3d-presets" id="hud3dPresets">
-                    <button type="button" class="hud3d-btn active" data-cam="iso" onclick="Warehouse3D.setCamera('iso', this)"><i class="fa-solid fa-cubes"></i><span>Góc 3D</span></button>
-                    <button type="button" class="hud3d-btn" data-cam="top" onclick="Warehouse3D.setCamera('top', this)"><i class="fa-solid fa-map"></i><span>Mặt bằng</span></button>
-                    <button type="button" class="hud3d-btn" data-cam="left" onclick="Warehouse3D.setCamera('left', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Trái (B)</span></button>
-                    <button type="button" class="hud3d-btn" data-cam="right" onclick="Warehouse3D.setCamera('right', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Phải (A)</span></button>
-                    <button type="button" class="hud3d-btn" data-cam="remain" onclick="Warehouse3D.setCamera('remain', this)"><i class="fa-solid fa-box-archive text-warning"></i><span>Remain</span></button>
-                  </div>
-
-                  <!-- Center: X-Ray + Focus Search Bar -->
-                  <div class="hud3d-search-wrap">
-                    <div class="hud3d-search-box">
-                      <i class="fa-solid fa-magnifying-glass hud3d-search-ico"></i>
-                      <input type="text" id="search3D" placeholder="Tìm mã VT, tên thép, vị trí (X-Ray)..." autocomplete="off">
-                      <button type="button" id="hud3dSearchClear" class="hud3d-search-clear" style="display:none;" onclick="Warehouse3D.clearSearch()" title="Xóa tìm kiếm & tắt X-Ray">
-                        <i class="fa-solid fa-xmark"></i>
-                      </button>
-                    </div>
-                    <div id="hud3dSearchResults" class="hud3d-search-results" style="display:none;"></div>
-                  </div>
-
-                  <!-- Top-Right: Actions -->
-                  <div class="hud3d-actions">
-                    <button type="button" class="hud3d-btn hud3d-btn-brand" onclick="Warehouse3D.openAddModal()"><i class="fa-solid fa-sliders"></i><span>Phân bổ ô</span></button>
-                    <button type="button" class="hud3d-btn" id="btn3dAutoRotate" onclick="Warehouse3D.toggleAutoRotate(this)"><i class="fa-solid fa-rotate"></i><span>Tự quay</span></button>
-                    <button type="button" class="hud3d-btn" id="btn3dHeatmap" onclick="Warehouse3D.toggleHeatmap(this)"><i class="fa-solid fa-temperature-high text-warning"></i><span>Biểu đồ nhiệt cảnh báo</span></button>
-                    <button type="button" class="hud3d-btn" onclick="Warehouse3D.toggleFullscreen()" title="Toàn màn hình"><i class="fa-solid fa-expand"></i></button>
-                    <button type="button" class="hud3d-btn text-danger" onclick="showChartsView()" title="Đóng Kho 3D"><i class="fa-solid fa-xmark"></i></button>
-                  </div>
-                </div>
-
-                <!-- Hover Tooltip -->
-                <div id="warehouse3dTooltip" class="warehouse3d-tooltip" style="display:none;"></div>
-
-                <!-- Floating Warning Heatmap Legend (chỉ hiện khi bật Biểu đồ nhiệt cảnh báo) -->
-                <div class="hud3d-heat-legend" id="hud3dHeatLegend" style="display:none;">
-                  <span class="fw-bold text-white me-1"><i class="fa-solid fa-temperature-high text-warning me-1"></i>Độ cao chồng thép tấm (Tối đa 2.5m):</span>
-                  <span><i class="heat-dot heat-safe"></i>0–1.5m (<strong id="w3dCntSafe">0</strong>)</span>
-                  <span><i class="heat-dot heat-warn"></i>1.5–2.2m (<strong id="w3dCntWarn">0</strong>)</span>
-                  <span><i class="heat-dot heat-danger"></i>&gt;2.2m Vượt ngưỡng (<strong id="w3dCntDanger">0</strong>)</span>
-                </div>
-
-                <!-- Bottom-Left Telemetry Pill -->
-                <div class="hud3d-telemetry" id="hud3dTelemetry">
-                  <span class="text-warning fw-bold">150m × 18m</span>
-                  <span class="opacity-50 mx-1">·</span>
-                  <span>Đường 4m · Ray 1m</span>
-                  <span class="opacity-50 mx-1">·</span>
-                  <span id="w3dStatsBadge">0 / 50 ô có hàng</span>
-                  <span class="opacity-50 mx-1">·</span>
-                  <span id="w3dTotalItemsTelemetry">0 dòng tồn thực tế</span>
-                </div>
-
-                <!-- Right Floating Glassmorphic Inspector Drawer -->
-                <div class="hud3d-inspector" id="warehouse3dInspector" style="display:none;">
-                  <div class="hud3d-insp-header">
-                    <div>
-                      <span class="badge bg-primary mb-1" id="w3dBayZone">VỊ TRÍ</span>
-                      <h5 class="m-0 fw-bold text-white" id="w3dBayTitle">Chưa chọn vị trí</h5>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                      <div class="text-end">
-                        <div style="font-size:0.7rem; color:#94a3b8; font-weight:700;">TỔNG SL</div>
-                        <div class="fs-5 fw-bold text-warning" id="w3dBayTotal">0</div>
-                      </div>
-                      <button type="button" class="hud3d-insp-close" onclick="Warehouse3D.closeInspector()" title="Đóng bảng chi tiết">
-                        <i class="fa-solid fa-xmark"></i>
-                      </button>
-                    </div>
-                  </div>
-                  <div class="px-3 py-2 border-bottom border-secondary border-opacity-25 d-flex gap-2" id="w3dBayActions">
-                    <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" onclick="Warehouse3D.openAddModal()">
-                      <i class="fa-solid fa-plus me-1"></i> Phân Bổ Thép Vào Ô Này
-                    </button>
-                  </div>
-                  <div class="hud3d-insp-body" id="w3dBayBody"></div>
+            <div class="os-donut-layout">
+              <div class="os-donut-wrap">
+                <canvas id="projectPieChart"></canvas>
+                <div class="os-donut-center">
+                  <small>Tỷ lệ Xuất</small>
+                  <strong id="donutCenterRate">0%</strong>
+                  <span id="donutCenterTon">0 Tấn nhập</span>
                 </div>
               </div>
-
-              <!-- Danh sách toàn bộ vị trí bãi (bấm để Focus X-Ray) -->
-              <div class="mt-3 pt-2 border-top">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                  <span class="small fw-bold text-secondary text-uppercase">
-                    <i class="fa-solid fa-location-crosshairs text-danger me-1"></i> Toàn bộ vị trí bãi (bấm để Focus 3D):
-                  </span>
-                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.74rem;" onclick="Warehouse3D.clearSearch()">
-                    <i class="fa-solid fa-rotate-left me-1"></i>Bỏ Focus / Toàn cảnh
-                  </button>
-                </div>
-                <div id="w3dOtherZones" class="d-flex flex-column gap-2"></div>
+              <div class="os-donut-legend" id="donutCustomLegend">
+                <!-- Populated dynamically in charts.js -->
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- KHU VỰC TIẾN ĐỘ -->
-        <div class="row mb-4 g-4" id="progressArea" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100" style="border-top: 1px solid white; border-bottom: 6px solid #d97706;">
-              <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                <h5 class="fw-bold text-uppercase m-0" style="color: #d97706;" id="progressTitle">
-                  <i class="fa-solid fa-folder-open me-2"></i>DANH SÁCH SỐ PHIẾU / LỆNH (CỘT L &amp; M)
-                </h5>
-                <div class="d-flex gap-2 align-items-center flex-wrap">
-                  <div id="filterProgressStatus" class="d-flex gap-3 bg-light px-3 py-2 rounded border align-items-center h-100 shadow-sm">
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkCompleted" onchange="if(this.checked) document.getElementById('chkAll').checked = false; showProgressGrid();">
-                      <label class="form-check-label fw-bold text-success small" for="chkCompleted" style="cursor: pointer;">Đã Hoàn Thành</label>
-                    </div>
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkAll" onchange="if(this.checked) document.getElementById('chkCompleted').checked = false; showProgressGrid();">
-                      <label class="form-check-label fw-bold text-primary small" for="chkAll" style="cursor: pointer;">Tất Cả</label>
-                    </div>
-                  </div>
-                  <input type="text" id="searchProgress" class="form-control" placeholder="Tìm kiếm..." style="width: 200px;">
-                  <input type="text" id="filterGlobalProgressDate" class="form-control bg-white" placeholder="Chọn ngày báo cáo..." style="width: 185px; cursor: pointer;">
-                  <button id="btnExportGlobalProgressPDF" class="btn btn-success" onclick="exportGlobalProgressPDF()">
-                    <i class="fa-solid fa-print me-1"></i> In Báo Cáo
-                  </button>
-                  <input type="text" id="filterProgressDate" class="form-control bg-white" placeholder="Lọc ngày cấp..." style="width: 135px; display: none; cursor: pointer;" onchange="filterProgressDetailByDate()">
-                  <button id="btnExportProgressPDF" class="btn btn-danger" style="display: none;" onclick="exportProgressDetailPDF()">
-                    <i class="fa-solid fa-file-pdf me-1"></i> Xuất PDF
-                  </button>
-                  <button id="btnBackToGrid" class="btn btn-light" style="display: none;" onclick="showProgressGrid()">
-                    <i class="fa-solid fa-arrow-left me-1"></i> Trở về DS
-                  </button>
-                  <button class="btn btn-light text-danger" onclick="closeProgressArea()">
-                    <i class="fa-solid fa-xmark"></i>
-                  </button>
-                </div>
+          <!-- Interactive Project Leaderboard & Quick Filter -->
+          <div class="os-glass-card os-leaderboard-card no-print">
+            <div class="os-card-header mb-2">
+              <div>
+                <div class="os-eyebrow"><i class="fa-solid fa-bolt me-1 text-amber"></i>BẢNG XẾP HẠNG &amp; LỌC NHANH</div>
+                <h3 class="os-card-title">Tiến Độ Giải Ngân Từng Dự Án</h3>
               </div>
-              <div id="progressGridView" class="row g-4 pt-2 px-2" style="max-height: 600px; overflow-y: auto; overflow-x: hidden;"></div>
-              <div id="progressDetailView" style="display: none;">
-                <div class="d-flex justify-content-end mb-3">
-                  <button class="btn btn-success fw-bold" onclick="openPasswordModal('progress')" id="btnSaveProgress">
-                    <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Tiến Độ
-                  </button>
-                </div>
-                <div class="table-container p-1">
-                  <table class="table table-hover mb-0 text-nowrap">
-                    <thead style="background-color: #d97706 !important;">
-                      <tr>
-                        <th class="text-center bg-warning text-dark border-end border-secondary">Ngày Lập</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary">Ngày Cấp Gần Nhất</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary">Mã VT</th>
-                        <th class="bg-warning text-dark border-end border-secondary">Tên Vật Tư</th>
-                        <th class="bg-warning text-dark border-end border-secondary">Quy Cách</th>
-                        <th class="text-end bg-warning text-dark border-end border-secondary">Yêu cầu (Khối lượng)</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary" style="width: 100px;">Quy đổi SL</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary" style="width: 100px;">Đã Cấp</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary" style="width: 150px;">Vị trí Xưởng</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary" style="width: 150px;">Vị trí Xuất</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary">ĐVT</th>
-                        <th class="text-center bg-warning text-dark border-end border-secondary">Trạng Thái</th>
-                        <th class="text-center bg-warning text-dark">Dự Án</th>
-                      </tr>
-                    </thead>
-                    <tbody id="progressTableBody"></tbody>
-                  </table>
-                </div>
+              <div class="os-lb-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="searchLeaderboard" placeholder="Lọc tên DA..." oninput="filterLeaderboardRows(this.value)">
               </div>
+            </div>
+            <div class="os-leaderboard-list" id="projectLeaderboard">
+              <!-- Populated dynamically in charts.js -->
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- KHU VỰC BẢNG CẤP DƯ TỔNG HỢP -->
-        <div class="row mb-4 g-4" id="overAllocatedArea" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100" style="border-top: 1px solid white; border-bottom: 6px solid #b91c1c;">
-              <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                <h5 class="fw-bold text-uppercase m-0 text-danger">
-                  <i class="fa-solid fa-triangle-exclamation me-2"></i>DANH SÁCH LỆNH CẤP DƯ TỔNG HỢP
-                </h5>
-                <button class="btn btn-light text-danger" onclick="closeOverAllocatedView()">
+      <!-- Bottom Full-Width: Smooth Gradient Area Monthly Trend -->
+      <div class="os-glass-card os-trend-card">
+        <div class="os-card-header">
+          <div>
+            <div class="os-eyebrow"><i class="fa-solid fa-wave-square me-1 text-rose"></i>ĐỘNG LỰC THỜI GIAN</div>
+            <h3 class="os-card-title">Biểu Đồ Luân Chuyển Khối Lượng Qua Các Tháng (Tấn)</h3>
+          </div>
+          <div class="os-trend-legend-pills no-print">
+            <span class="os-legend-dot"><i style="background:#f97316;"></i>Nhập thực tế</span>
+            <span class="os-legend-dot"><i style="background:#dc2626;"></i>Tổng xuất</span>
+            <span class="os-legend-dot"><i style="background:#9a3412;"></i>Đường xu hướng</span>
+          </div>
+        </div>
+        <div class="os-trend-canvas-wrap">
+          <canvas id="monthlyTrendChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         WORKSPACE 2: KHO 3D (FULL-VIEWPORT DIGITAL TWIN)
+         ========================================================== -->
+    <section id="warehouse3dArea" class="os-workspace" style="display: none;">
+      <div class="os-w3d-shell">
+        <!-- Full-Bleed 3D Stage với Floating Glassmorphic HUD -->
+        <div class="warehouse3d-stage" id="warehouse3dCanvasWrap">
+          <!-- Top-Left: Camera Presets -->
+          <div class="hud3d-topbar">
+            <div class="hud3d-presets" id="hud3dPresets">
+              <button type="button" class="hud3d-btn active" data-cam="iso" onclick="Warehouse3D.setCamera('iso', this)"><i class="fa-solid fa-cubes"></i><span>Góc 3D</span></button>
+              <button type="button" class="hud3d-btn" data-cam="top" onclick="Warehouse3D.setCamera('top', this)"><i class="fa-solid fa-map"></i><span>Mặt bằng</span></button>
+              <button type="button" class="hud3d-btn" data-cam="left" onclick="Warehouse3D.setCamera('left', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Trái (B)</span></button>
+              <button type="button" class="hud3d-btn" data-cam="right" onclick="Warehouse3D.setCamera('right', this)"><i class="fa-solid fa-layer-group"></i><span>Dãy Phải (A)</span></button>
+              <button type="button" class="hud3d-btn" data-cam="warehouse" onclick="Warehouse3D.setCamera('warehouse', this)"><i class="fa-solid fa-warehouse text-orange"></i><span>Nhà Kho</span></button>
+              <button type="button" class="hud3d-btn" data-cam="remain" onclick="Warehouse3D.setCamera('remain', this)"><i class="fa-solid fa-box-archive text-warning"></i><span>Remain</span></button>
+            </div>
+
+            <!-- Center: X-Ray + Focus Search Bar -->
+            <div class="hud3d-search-wrap">
+              <div class="hud3d-search-box">
+                <i class="fa-solid fa-magnifying-glass hud3d-search-ico"></i>
+                <input type="text" id="search3D" placeholder="Tìm mã VT, tên thép, vị trí (X-Ray)..." autocomplete="off">
+                <button type="button" id="hud3dSearchClear" class="hud3d-search-clear" style="display:none;" onclick="Warehouse3D.clearSearch()" title="Xóa tìm kiếm &amp; tắt X-Ray">
                   <i class="fa-solid fa-xmark"></i>
                 </button>
               </div>
-              <div class="table-container p-1">
-                <table class="table table-hover mb-0 text-nowrap">
-                  <thead>
-                    <tr>
-                      <th class="text-center bg-danger text-white border-end border-light">Phiếu | Lệnh</th>
-                      <th class="text-center bg-warning text-dark border-end border-secondary">Ngày Lập</th>
-                      <th class="text-center bg-warning text-dark border-end border-secondary">Mã VT</th>
-                      <th class="bg-warning text-dark border-end border-secondary">Tên Vật Tư</th>
-                      <th class="bg-warning text-dark border-end border-secondary">Quy Cách</th>
-                      <th class="text-end bg-warning text-dark border-end border-secondary">Yêu cầu</th>
-                      <th class="text-center bg-warning text-dark border-end border-secondary">Đã Cấp</th>
-                      <th class="text-center bg-warning text-dark border-end border-secondary">Vị trí Xuất</th>
-                      <th class="text-center bg-warning text-dark border-end border-secondary">Dự Án</th>
-                      <th class="text-center bg-danger text-white border-start border-light" style="width: 200px;">Xử Lý Khấu Trừ</th>
-                    </tr>
-                  </thead>
-                  <tbody id="overAllocatedTableBody"></tbody>
-                </table>
-              </div>
+              <div id="hud3dSearchResults" class="hud3d-search-results" style="display:none;"></div>
+            </div>
+
+            <!-- Top-Right: Actions -->
+            <div class="hud3d-actions">
+              <button type="button" class="hud3d-btn hud3d-btn-brand" onclick="Warehouse3D.openAddModal()"><i class="fa-solid fa-sliders"></i><span>Phân bổ ô</span></button>
+              <button type="button" class="hud3d-btn" id="btn3dAutoRotate" onclick="Warehouse3D.toggleAutoRotate(this)"><i class="fa-solid fa-rotate"></i><span>Tự quay</span></button>
+              <button type="button" class="hud3d-btn" id="btn3dHeatmap" onclick="Warehouse3D.toggleHeatmap(this)"><i class="fa-solid fa-temperature-high text-warning"></i><span>Biểu đồ nhiệt cảnh báo</span></button>
+              <button type="button" class="hud3d-btn" onclick="Warehouse3D.toggleFullscreen()" title="Toàn màn hình"><i class="fa-solid fa-expand"></i></button>
+              <button type="button" class="hud3d-btn text-danger" onclick="showChartsView()" title="Về Tổng Quan"><i class="fa-solid fa-xmark"></i></button>
             </div>
           </div>
-        </div>
 
-        <!-- KHU VỰC KHỐI LƯỢNG CHUYỂN TỒN Z93 -->
-        <div class="row mb-4 g-4" id="z93Area" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100" style="border-top: 1px solid white; border-bottom: 6px solid #6b46c1;">
-              <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                <h5 class="fw-bold text-uppercase m-0" style="color: #6b46c1;" id="z93Title">
-                  <i class="fa-solid fa-industry me-2"></i>KHỐI LƯỢNG CHUYỂN TỒN GIỮA DỰ ÁN (Z93)
-                </h5>
-                <div class="d-flex gap-2 align-items-center flex-wrap">
-                  <select id="filterZ93Type" class="form-select" style="display: none; width: 170px;" onchange="showZ93Detail(currentZ93Project)">
-                    <option value="ALL">-- Tất cả chiều --</option>
-                    <option value="XUAT">Chỉ Xuất Sang</option>
-                    <option value="NHAN">Chỉ Nhận Từ</option>
-                  </select>
-                  <input type="text" id="searchZ93" class="form-control" placeholder="Tìm Dự án..." style="width: 220px;">
-                  <input type="text" id="filterZ93Date" class="form-control bg-white" placeholder="Lọc theo ngày..." style="width: 150px; display: none; cursor: pointer;" onchange="filterZ93DetailByDate()">
-                  <button id="btnExportZ93PDF" class="btn btn-danger" style="display: none;" onclick="exportZ93DetailPDF()">
-                    <i class="fa-solid fa-file-pdf me-1"></i> Xuất PDF
-                  </button>
-                  <button id="btnBackToGridZ93" class="btn btn-light" style="display: none;" onclick="backToZ93Grid()">
-                    <i class="fa-solid fa-arrow-left me-1"></i> Trở về DS
-                  </button>
-                  <button class="btn btn-light text-danger" onclick="toggleZ93Area()">
-                    <i class="fa-solid fa-xmark"></i>
-                  </button>
-                </div>
+          <!-- Hover Tooltip -->
+          <div id="warehouse3dTooltip" class="warehouse3d-tooltip" style="display:none;"></div>
+
+          <!-- Floating Warning Heatmap Legend -->
+          <div class="hud3d-heat-legend" id="hud3dHeatLegend" style="display:none;">
+            <span class="fw-bold text-white me-1"><i class="fa-solid fa-temperature-high text-warning me-1"></i>Độ cao chồng thép tấm (Tối đa 2.5m):</span>
+            <span><i class="heat-dot heat-safe"></i>0–1.5m (<strong id="w3dCntSafe">0</strong>)</span>
+            <span><i class="heat-dot heat-warn"></i>1.5–2.2m (<strong id="w3dCntWarn">0</strong>)</span>
+            <span><i class="heat-dot heat-danger"></i>&gt;2.2m Vượt ngưỡng (<strong id="w3dCntDanger">0</strong>)</span>
+          </div>
+
+          <!-- Bottom-Left Telemetry Pill -->
+          <div class="hud3d-telemetry" id="hud3dTelemetry">
+            <span class="text-warning fw-bold">150m × 18m</span>
+            <span class="opacity-50 mx-1">·</span>
+            <span>Đường 4m · Ray 1m</span>
+            <span class="opacity-50 mx-1">·</span>
+            <span id="w3dStatsBadge">0 / 46 ô có hàng</span>
+            <span class="opacity-50 mx-1">·</span>
+            <span id="w3dTotalItemsTelemetry">0 dòng tồn thực tế</span>
+          </div>
+
+          <!-- Right Floating Glassmorphic Inspector Drawer -->
+          <div class="hud3d-inspector" id="warehouse3dInspector" style="display:none;">
+            <div class="hud3d-insp-header">
+              <div>
+                <span class="badge bg-primary mb-1" id="w3dBayZone">VỊ TRÍ</span>
+                <h5 class="m-0 fw-bold text-white" id="w3dBayTitle">Chưa chọn vị trí</h5>
               </div>
-              <div id="z93GridView" class="row g-4 pt-2 px-2" style="max-height: 600px; overflow-y: auto; overflow-x: hidden;"></div>
-              <div id="z93DetailView" style="display: none;">
-                <div class="table-container p-1">
-                  <table class="table table-hover mb-0 text-nowrap">
-                    <thead>
-                      <tr>
-                        <th class="text-center bg-z93th">Ngày</th>
-                        <th class="text-center bg-z93th">Phiếu | Lệnh</th>
-                        <th class="text-center bg-z93th">Mã VT</th>
-                        <th class="bg-z93th">Tên Vật Tư &amp; Quy Cách</th>
-                        <th class="text-center bg-z93th">Chiều</th>
-                        <th class="bg-z93th">Dự Án Đối Ứng</th>
-                        <th class="text-end bg-z93th">Khối Lượng</th>
-                        <th class="text-end bg-z93th">SL Tờ/Cây</th>
-                      </tr>
-                    </thead>
-                    <tbody id="z93TableBody"></tbody>
-                  </table>
+              <div class="d-flex align-items-center gap-2">
+                <div class="text-end">
+                  <div style="font-size:0.7rem; color:#94a3b8; font-weight:700;">TỔNG SL</div>
+                  <div class="fs-5 fw-bold text-warning" id="w3dBayTotal">0</div>
                 </div>
+                <button type="button" class="hud3d-insp-close" onclick="Warehouse3D.closeInspector()" title="Đóng bảng chi tiết">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- KHU VỰC KẾ HOẠCH HÀNG VỀ -->
-        <div class="row mb-4 g-4" id="incomingArea" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100" style="border-top: 1px solid white; border-bottom: 6px solid #10b981;">
-              <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                <h5 class="fw-bold text-uppercase m-0" style="color: #059669;" id="incomingTitle">
-                  <i class="fa-solid fa-truck-fast me-2"></i>KẾ HOẠCH HÀNG VỀ (DỰ KIẾN)
-                </h5>
-                <div class="d-flex gap-2 align-items-center flex-wrap">
-                  <div id="filterIncomingStatus" class="d-flex gap-3 bg-light px-3 py-2 rounded border align-items-center h-100 shadow-sm">
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkIncPending" onchange="if(this.checked) document.getElementById('chkIncAll').checked = false; showIncomingGrid();" checked>
-                      <label class="form-check-label fw-bold text-warning small" style="color: #d97706 !important; cursor: pointer;" for="chkIncPending">Chưa Đủ Hàng</label>
-                    </div>
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkIncAll" onchange="if(this.checked) document.getElementById('chkIncPending').checked = false; showIncomingGrid();">
-                      <label class="form-check-label fw-bold text-primary small" for="chkIncAll" style="cursor: pointer;">Tất Cả</label>
-                    </div>
-                  </div>
-                  <input type="text" id="searchIncoming" class="form-control" placeholder="Tìm PO, IB, Mã VT..." style="width: 220px;">
-                  <button id="btnBackToGridInc" class="btn btn-light" style="display: none;" onclick="showIncomingGrid()">
-                    <i class="fa-solid fa-arrow-left me-1"></i> Trở về DS
-                  </button>
-                  <button class="btn btn-light text-danger" onclick="toggleIncomingArea()">
-                    <i class="fa-solid fa-xmark"></i>
-                  </button>
-                </div>
-              </div>
-              <div id="incomingGridView" class="row g-4 pt-2 px-2" style="max-height: 600px; overflow-y: auto; overflow-x: hidden;"></div>
-              <div id="incomingDetailView" style="display: none;">
-                <div class="d-flex justify-content-end mb-3">
-                  <button class="btn btn-success fw-bold" onclick="openPasswordModal('incoming')" id="btnSaveIncoming">
-                    <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Hàng Về
-                  </button>
-                </div>
-                <div class="table-container p-1">
-                  <table class="table table-hover mb-0 text-nowrap">
-                    <thead style="background-color: #059669 !important;">
-                      <tr>
-                        <th class="text-center bg-success text-white border-end border-light">Ngày Giao</th>
-                        <th class="text-center bg-success text-white border-end border-light">Số IB</th>
-                        <th class="text-center bg-success text-white border-end border-light">Mã VT</th>
-                        <th class="bg-success text-white border-end border-light">Tên Vật Tư</th>
-                        <th class="text-center bg-success text-white border-end border-light">Batch</th>
-                        <th class="text-end bg-success text-white border-end border-light">Yêu cầu (Số Lượng)</th>
-                        <th class="text-center bg-warning text-dark border-end border-light" style="width: 120px;">Đã Về (SL)</th>
-                        <th class="text-center bg-success text-white border-end border-light">Tình Trạng</th>
-                        <th class="text-center bg-success text-white">Dự Án</th>
-                      </tr>
-                    </thead>
-                    <tbody id="incomingTableBody"></tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- KHU VỰC ĐIỀU CHUYỂN -->
-        <div class="row mb-4 g-4" id="transferArea" style="display: none;">
-          <div class="col-md-12">
-            <div class="chart-box h-100" style="border-top: 1px solid white; border-bottom: 6px solid #d97706;">
-              <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
-                <h5 class="fw-bold text-uppercase m-0" style="color: #d97706;" id="transferTitle">
-                  <i class="fa-solid fa-right-left me-2"></i>DANH SÁCH HÀNG ĐIỀU CHUYỂN (BLOCKED STOCK)
-                </h5>
-                <div class="d-flex gap-2 align-items-center flex-wrap">
-                  <div id="filterTransferStatus" class="d-flex gap-3 bg-light px-3 py-2 rounded border align-items-center h-100 shadow-sm">
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkTransCompleted" onchange="if(this.checked) document.getElementById('chkTransAll').checked = false; showTransferGrid();">
-                      <label class="form-check-label fw-bold text-success small" for="chkTransCompleted" style="cursor: pointer;">Đã Đủ Hàng</label>
-                    </div>
-                    <div class="form-check form-check-inline m-0">
-                      <input class="form-check-input" type="checkbox" id="chkTransAll" onchange="if(this.checked) document.getElementById('chkTransCompleted').checked = false; showTransferGrid();" checked>
-                      <label class="form-check-label fw-bold text-primary small" for="chkTransAll" style="cursor: pointer;">Tất Cả</label>
-                    </div>
-                  </div>
-                  <input type="text" id="searchTransfer" class="form-control" placeholder="Tìm Dự án, Mã VT..." style="width: 220px;">
-                  <button id="btnBackToGridTrans" class="btn btn-light" style="display: none;" onclick="showTransferGrid()">
-                    <i class="fa-solid fa-arrow-left me-1"></i> Trở về DS
-                  </button>
-                  <button class="btn btn-light text-danger" onclick="toggleTransferArea()">
-                    <i class="fa-solid fa-xmark"></i>
-                  </button>
-                </div>
-              </div>
-              <div id="transferGridView" class="row g-4 pt-2 px-2" style="max-height: 600px; overflow-y: auto; overflow-x: hidden;"></div>
-              <div id="transferDetailView" style="display: none;">
-                <div class="d-flex justify-content-end mb-3">
-                  <button class="btn fw-bold text-white" style="background-color: #d97706; border-bottom: 4px solid #b45309;" onclick="openPasswordModal('transfer')" id="btnSaveTransfer">
-                    <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Điều Chuyển
-                  </button>
-                </div>
-                <div class="table-container p-1">
-                  <table class="table table-hover mb-0 text-nowrap">
-                    <thead style="background-color: #d97706 !important;">
-                      <tr>
-                        <th class="text-center bg-warning text-dark border-end border-light">Mã VT</th>
-                        <th class="bg-warning text-dark border-end border-light">Tên Vật Tư</th>
-                        <th class="text-center bg-warning text-dark border-end border-light">Batch</th>
-                        <th class="text-end bg-warning text-dark border-end border-light">Yêu cầu (Tồn Block)</th>
-                        <th class="text-center bg-info text-dark border-end border-light" style="background-color: #0dcaf0 !important; color: #000 !important; width: 120px;">Đã Về (Khối Lượng)</th>
-                        <th class="text-center bg-warning text-dark border-end border-light">ĐVT</th>
-                        <th class="text-center bg-warning text-dark border-end border-light">Tình Trạng</th>
-                        <th class="text-center bg-warning text-dark">Dự Án</th>
-                      </tr>
-                    </thead>
-                    <tbody id="transferTableBody"></tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Monthly Trend Chart -->
-        <div class="row g-4 mb-4">
-          <div class="col-md-12">
-            <div class="chart-box" style="background-color: #f8fafc !important;">
-              <h6 class="fw-bold text-center mb-3 text-primary text-uppercase fs-7 fs-md-6">BIỂU ĐỒ SO SÁNH KHỐI LƯỢNG QUA CÁC MỐC THỜI GIAN</h6>
-              <div class="chart-wrapper" style="height: 300px;"><canvas id="monthlyTrendChart"></canvas></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Bảng Nhật Ký Nhập Xuất -->
-        <div id="tableSection" style="display: none;">
-          <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4 gap-3 bg-white p-4 rounded-4" style="box-shadow: var(--shadow-raised); border-bottom: 4px solid #cbd5e1;">
-            <h5 class="fw-bold text-primary m-0"><i class="fa-solid fa-table-list me-2"></i>Bảng Nhật Ký Nhập Xuất (Sheet 1)</h5>
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-              <div class="no-print d-flex gap-2 align-items-center">
-                <span class="badge bg-primary fs-6 p-2 shadow-sm border" id="recordCount">0 Dòng</span>
-                <button class="btn btn-success fw-bold" onclick="exportToExcel(event)"><i class="fa-solid fa-file-excel me-1"></i> Excel</button>
-                <button class="btn btn-danger fw-bold" onclick="exportReportPDF('NHAT_KY')"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>
-              </div>
-              <button class="btn btn-light text-danger no-print" onclick="showChartsView()">
-                <i class="fa-solid fa-xmark"></i>
+            <div class="px-3 py-2 border-bottom border-secondary border-opacity-25 d-flex gap-2" id="w3dBayActions">
+              <button type="button" class="btn btn-sm btn-success fw-bold flex-grow-1" onclick="Warehouse3D.openAddModal()">
+                <i class="fa-solid fa-plus me-1"></i> Phân Bổ Thép Vào Ô Này
               </button>
             </div>
+            <div class="hud3d-insp-body" id="w3dBayBody"></div>
           </div>
+        </div>
 
-          <div class="row g-3 mb-4 filter-row p-4 align-items-end mx-0">
-            <div class="col-md-3">
-              <label class="form-label fw-bold text-dark small mb-1">Mã Vật Tư (B):</label>
-              <input type="text" id="filterTableCode" class="form-control" placeholder="Nhập mã...">
-            </div>
-            <div class="col-md-3">
-              <label class="form-label fw-bold text-dark small mb-1">Trạng Thái (C):</label>
-              <select id="filterTableType" class="form-select" onchange="updateTableView()">
-                <option value="ALL">-- Tất Cả --</option>
-                <option value="NHAP" class="text-success">Chỉ Nhập &amp; Điều chuyển</option>
-                <option value="XUAT" class="text-danger">Chỉ Xuất</option>
-              </select>
-            </div>
-            <div class="col-md-3">
-              <label class="form-label fw-bold text-dark small mb-1">Tên Vật Tư (D):</label>
-              <input type="text" id="filterTableName" class="form-control" placeholder="Nhập tên...">
-            </div>
-            <div class="col-md-3">
-              <label class="form-label fw-bold text-dark small mb-1">Quy Cách (E):</label>
-              <div class="d-flex gap-2">
-                <input type="text" id="filterTableSpec" class="form-control" placeholder="Nhập quy cách...">
-                <button class="btn btn-light px-3" onclick="resetTableFilters()" title="Xóa bộ lọc bảng"><i class="fa-solid fa-rotate-left"></i></button>
-              </div>
-            </div>
+        <!-- Quick-Focus Bay Matrix Dock -->
+        <div class="os-glass-card os-w3d-zones-dock">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <span class="os-eyebrow m-0">
+              <i class="fa-solid fa-location-crosshairs text-sky me-1"></i> SƠ ĐỒ CHỈ MỤC NHANH TOÀN BÃI (BẤM ĐỂ X-RAY &amp; FOCUS CHỒNG THÉP)
+            </span>
+            <button type="button" class="os-btn os-btn-ghost os-btn-xs" onclick="Warehouse3D.clearSearch()">
+              <i class="fa-solid fa-rotate-left me-1"></i>Bỏ Focus / Toàn cảnh
+            </button>
           </div>
+          <div id="w3dOtherZones" class="d-flex flex-column gap-2"></div>
+        </div>
+      </div>
+    </section>
 
-          <div class="table-container p-1" id="diaryTableContainer">
-            <table class="table table-hover mb-0" id="dataTable">
+    <!-- ==========================================================
+         WORKSPACE 3: TIẾN ĐỘ CẤP THÉP
+         ========================================================== -->
+    <section id="progressArea" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-amber"><i class="fa-solid fa-bolt"></i> VẬN HÀNH CẤP PHÁT</span>
+            <h3 class="os-panel-title" id="progressTitle">DANH SÁCH SỐ PHIẾU / LỆNH (CỘT L &amp; M)</h3>
+          </div>
+          <div class="os-panel-toolbar">
+            <div id="filterProgressStatus" class="os-check-group">
+              <label class="os-check-pill" for="chkCompleted">
+                <input class="form-check-input" type="checkbox" id="chkCompleted" onchange="if(this.checked) document.getElementById('chkAll').checked = false; showProgressGrid();">
+                <span>Đã Hoàn Thành</span>
+              </label>
+              <label class="os-check-pill" for="chkAll">
+                <input class="form-check-input" type="checkbox" id="chkAll" onchange="if(this.checked) document.getElementById('chkCompleted').checked = false; showProgressGrid();">
+                <span>Tất Cả</span>
+              </label>
+            </div>
+
+            <input type="text" id="searchProgress" class="form-control os-input" placeholder="Tìm phiếu, lệnh, dự án..." style="width: 210px;">
+            <input type="text" id="filterGlobalProgressDate" class="form-control os-input" placeholder="Chọn ngày báo cáo..." style="width: 175px; cursor: pointer;">
+            <button id="btnExportGlobalProgressPDF" class="os-btn os-btn-emerald" onclick="exportGlobalProgressPDF()">
+              <i class="fa-solid fa-print"></i><span>In Báo Cáo Ngày</span>
+            </button>
+
+            <input type="text" id="filterProgressDate" class="form-control os-input" placeholder="Lọc ngày cấp..." style="width: 145px; display: none; cursor: pointer;" onchange="filterProgressDetailByDate()">
+            <button id="btnExportProgressPDF" class="os-btn os-btn-rose" style="display: none;" onclick="exportProgressDetailPDF()">
+              <i class="fa-solid fa-file-pdf"></i><span>Xuất PDF</span>
+            </button>
+            <button id="btnBackToGrid" class="os-btn os-btn-ghost" style="display: none;" onclick="showProgressGrid()">
+              <i class="fa-solid fa-arrow-left"></i><span>DS Phiếu</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="progressGridView" class="row g-3 os-cards-grid"></div>
+
+        <div id="progressDetailView" style="display: none;">
+          <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <span class="os-card-hint m-0"><i class="fa-solid fa-boxes-stacked text-sky me-1"></i>Bấm biểu tượng kho ở cột <strong>Vị trí Xuất</strong> để chọn phân bổ từ tồn kho thực tế.</span>
+            <button class="btn btn-success os-save-btn" onclick="openPasswordModal('progress')" id="btnSaveProgress">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Tiến Độ
+            </button>
+          </div>
+          <div class="table-container">
+            <table class="table os-table mb-0 text-nowrap">
               <thead>
                 <tr>
-                  <th>Mã Vật Tư (B)</th><th>Trạng Thái (C)</th><th>Tên Vật Tư (D)</th><th>Quy Cách (E)</th><th>Ngày (F)</th>
-                  <th class="text-end">Khối Lượng (G)</th><th class="text-center">ĐVT (H)</th><th class="text-end">SL Tờ/Cây (I)</th><th class="text-center">ĐVT2 (J)</th><th>Tên Dự Án (K)</th>
+                  <th class="text-center">Ngày Lập</th>
+                  <th class="text-center">Cấp Gần Nhất</th>
+                  <th class="text-center">Mã VT</th>
+                  <th>Tên Vật Tư</th>
+                  <th>Quy Cách</th>
+                  <th class="text-end">Yêu cầu (KL / SL)</th>
+                  <th class="text-center" style="width: 110px;">Quy đổi SL</th>
+                  <th class="text-center" style="width: 100px;">Đã Cấp</th>
+                  <th class="text-center" style="width: 150px;">Vị trí Xưởng</th>
+                  <th class="text-center" style="width: 165px;">Vị trí Xuất</th>
+                  <th class="text-center">ĐVT</th>
+                  <th class="text-center">Trạng Thái</th>
+                  <th>Dự Án</th>
                 </tr>
               </thead>
-              <tbody id="tableBody"><tr><td colspan="10" class="text-center py-5 text-muted fw-bold">Đang tải dữ liệu...</td></tr></tbody>
+              <tbody id="progressTableBody"></tbody>
             </table>
-            <div id="diaryLoadMore" class="load-more-bar" style="display: none;">
-              <span id="diaryLoadMoreInfo" class="text-secondary fw-bold"></span>
-              <button class="btn btn-sm btn-primary" onclick="loadMoreDiaryRows()">Hiển thị thêm 200 dòng</button>
-            </div>
           </div>
         </div>
       </div>
-    </div>
-    <!-- End Page Content -->
-  </div>
-  <!-- End Wrapper -->
+    </section>
 
-  <!-- Modal Tồn Kho -->
-  <div class="modal fade" id="inventoryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
-    <div class="modal-dialog modal-xl-custom modal-dialog-centered modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header bg-warning text-dark border-bottom-0">
-          <h5 class="modal-title fw-bold"><i class="fa-solid fa-magnifying-glass me-2"></i> TRA CỨU TỒN KHO</h5>
-          <div>
-            <button id="btnSelectedCount" class="btn btn-dark btn-sm fw-bold me-2" style="display:none;" onclick="clearInvSelection()" title="Xóa toàn bộ các dòng đã chọn">
-              <i class="fa-solid fa-xmark text-danger me-1"></i> Bỏ chọn <span id="countSelectedBadge" class="badge bg-danger ms-1">0</span>
+    <!-- ==========================================================
+         WORKSPACE 4: KẾ HOẠCH HÀNG VỀ
+         ========================================================== -->
+    <section id="incomingArea" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-emerald"><i class="fa-solid fa-truck-ramp-box"></i> INBOUND LOGISTICS</span>
+            <h3 class="os-panel-title" id="incomingTitle">KẾ HOẠCH HÀNG VỀ (DỰ KIẾN)</h3>
+          </div>
+          <div class="os-panel-toolbar">
+            <div id="filterIncomingStatus" class="os-check-group">
+              <label class="os-check-pill" for="chkIncPending">
+                <input class="form-check-input" type="checkbox" id="chkIncPending" onchange="if(this.checked) document.getElementById('chkIncAll').checked = false; showIncomingGrid();" checked>
+                <span>Chưa Đủ Hàng</span>
+              </label>
+              <label class="os-check-pill" for="chkIncAll">
+                <input class="form-check-input" type="checkbox" id="chkIncAll" onchange="if(this.checked) document.getElementById('chkIncPending').checked = false; showIncomingGrid();">
+                <span>Tất Cả</span>
+              </label>
+            </div>
+            <input type="text" id="searchIncoming" class="form-control os-input" placeholder="Tìm PO, IB, Mã VT..." style="width: 220px;">
+            <button id="btnBackToGridInc" class="os-btn os-btn-ghost" style="display: none;" onclick="showIncomingGrid()">
+              <i class="fa-solid fa-arrow-left"></i><span>DS PO</span>
             </button>
-            <button class="btn btn-success btn-sm fw-bold me-2 text-white" onclick="exportToExcel(event, 'TON')"><i class="fa-solid fa-file-excel me-1"></i> Excel</button>
-            <button class="btn btn-danger btn-sm fw-bold me-2" onclick="exportReportPDF('TON')"><i class="fa-solid fa-file-pdf me-1 text-white"></i> PDF</button>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
         </div>
-        <div class="modal-body bg-light p-4">
-          <div class="row g-3 mb-4 p-3 rounded-4 shadow-sm border bg-white align-items-end">
+
+        <div id="incomingGridView" class="row g-3 os-cards-grid"></div>
+
+        <div id="incomingDetailView" style="display: none;">
+          <div class="d-flex justify-content-end mb-3">
+            <button class="btn btn-success os-save-btn" onclick="openPasswordModal('incoming')" id="btnSaveIncoming">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Hàng Về
+            </button>
+          </div>
+          <div class="table-container">
+            <table class="table os-table mb-0 text-nowrap">
+              <thead>
+                <tr>
+                  <th class="text-center">Ngày Giao</th>
+                  <th class="text-center">Số IB</th>
+                  <th class="text-center">Mã VT</th>
+                  <th>Tên Vật Tư</th>
+                  <th class="text-center">Batch</th>
+                  <th class="text-end">Yêu Cầu (SL)</th>
+                  <th class="text-center" style="width: 130px;">Đã Về (SL)</th>
+                  <th class="text-center">Tình Trạng</th>
+                  <th>Dự Án</th>
+                </tr>
+              </thead>
+              <tbody id="incomingTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         WORKSPACE 5: ĐIỀU CHUYỂN (BLOCKED STOCK)
+         ========================================================== -->
+    <section id="transferArea" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-amber"><i class="fa-solid fa-arrow-right-arrow-left"></i> BLOCKED STOCK</span>
+            <h3 class="os-panel-title" id="transferTitle">DANH SÁCH HÀNG ĐIỀU CHUYỂN (BLOCKED STOCK)</h3>
+          </div>
+          <div class="os-panel-toolbar">
+            <div id="filterTransferStatus" class="os-check-group">
+              <label class="os-check-pill" for="chkTransCompleted">
+                <input class="form-check-input" type="checkbox" id="chkTransCompleted" onchange="if(this.checked) document.getElementById('chkTransAll').checked = false; showTransferGrid();">
+                <span>Đã Đủ Hàng</span>
+              </label>
+              <label class="os-check-pill" for="chkTransAll">
+                <input class="form-check-input" type="checkbox" id="chkTransAll" onchange="if(this.checked) document.getElementById('chkTransCompleted').checked = false; showTransferGrid();" checked>
+                <span>Tất Cả</span>
+              </label>
+            </div>
+            <input type="text" id="searchTransfer" class="form-control os-input" placeholder="Tìm Dự án, Mã VT..." style="width: 220px;">
+            <button id="btnBackToGridTrans" class="os-btn os-btn-ghost" style="display: none;" onclick="showTransferGrid()">
+              <i class="fa-solid fa-arrow-left"></i><span>DS Dự Án</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="transferGridView" class="row g-3 os-cards-grid"></div>
+
+        <div id="transferDetailView" style="display: none;">
+          <div class="d-flex justify-content-end mb-3">
+            <button class="btn btn-warning fw-bold os-save-btn" onclick="openPasswordModal('transfer')" id="btnSaveTransfer">
+              <i class="fa-solid fa-floppy-disk me-1"></i> Lưu Điều Chuyển
+            </button>
+          </div>
+          <div class="table-container">
+            <table class="table os-table mb-0 text-nowrap">
+              <thead>
+                <tr>
+                  <th class="text-center">Mã VT</th>
+                  <th>Tên Vật Tư</th>
+                  <th class="text-center">Batch</th>
+                  <th class="text-end">Yêu Cầu (Tồn Block)</th>
+                  <th class="text-center" style="width: 140px;">Đã Về (KL)</th>
+                  <th class="text-center">ĐVT</th>
+                  <th class="text-center">Tình Trạng</th>
+                  <th>Dự Án</th>
+                </tr>
+              </thead>
+              <tbody id="transferTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         WORKSPACE 6: KHỐI LƯỢNG CHUYỂN TỒN Z93
+         ========================================================== -->
+    <section id="z93Area" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-violet"><i class="fa-solid fa-diagram-project"></i> CHUYỂN TỒN LIÊN DỰ ÁN</span>
+            <h3 class="os-panel-title" id="z93Title">TỔNG HỢP ĐIỀU CHUYỂN Z93 THEO DỰ ÁN</h3>
+          </div>
+          <div class="os-panel-toolbar">
+            <select id="filterZ93Type" class="form-select os-input" style="display: none; width: 170px;" onchange="showZ93Detail(currentZ93Project)">
+              <option value="ALL">-- Tất cả chiều --</option>
+              <option value="XUAT">Chỉ Xuất Sang</option>
+              <option value="NHAN">Chỉ Nhận Từ</option>
+            </select>
+            <input type="text" id="searchZ93" class="form-control os-input" placeholder="Tìm Dự án..." style="width: 220px;">
+            <input type="text" id="filterZ93Date" class="form-control os-input" placeholder="Lọc theo ngày..." style="width: 150px; display: none; cursor: pointer;" onchange="filterZ93DetailByDate()">
+            <button id="btnExportZ93PDF" class="os-btn os-btn-rose" style="display: none;" onclick="exportZ93DetailPDF()">
+              <i class="fa-solid fa-file-pdf"></i><span>Xuất PDF</span>
+            </button>
+            <button id="btnBackToGridZ93" class="os-btn os-btn-ghost" style="display: none;" onclick="backToZ93Grid()">
+              <i class="fa-solid fa-arrow-left"></i><span>DS Dự Án</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="z93GridView" class="row g-3 os-cards-grid"></div>
+
+        <div id="z93DetailView" style="display: none;">
+          <div class="table-container">
+            <table class="table os-table mb-0 text-nowrap">
+              <thead>
+                <tr>
+                  <th class="text-center">Ngày</th>
+                  <th class="text-center">Phiếu | Lệnh</th>
+                  <th class="text-center">Mã VT</th>
+                  <th>Tên Vật Tư &amp; Quy Cách</th>
+                  <th class="text-center">Chiều</th>
+                  <th>Dự Án Đối Ứng</th>
+                  <th class="text-end">Khối Lượng (KG)</th>
+                  <th class="text-end">SL Tờ/Cây</th>
+                </tr>
+              </thead>
+              <tbody id="z93TableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         WORKSPACE 7: BẢNG NHẬT KÝ NHẬP XUẤT (SHEET 1 - PROTECTED)
+         ========================================================== -->
+    <section id="tableSection" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-sky"><i class="fa-solid fa-table-list"></i> SỔ CÁI GIAO DỊCH</span>
+            <h3 class="os-panel-title">Bảng Nhật Ký Nhập Xuất Tổng Hợp (Sheet 1)</h3>
+          </div>
+          <div class="os-panel-toolbar no-print">
+            <span class="os-count-pill" id="recordCount">0 Dòng</span>
+            <button class="os-btn os-btn-emerald" onclick="exportToExcel(event)"><i class="fa-solid fa-file-excel"></i><span>Excel</span></button>
+            <button class="os-btn os-btn-rose" onclick="exportReportPDF('NHAT_KY')"><i class="fa-solid fa-file-pdf"></i><span>PDF</span></button>
+            <button class="os-btn os-btn-ghost" onclick="showChartsView()"><i class="fa-solid fa-xmark"></i><span>Đóng</span></button>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3 os-subfilter-box no-print">
+          <div class="col-sm-6 col-md-3">
+            <label class="os-field-lbl">Mã Vật Tư (B)</label>
+            <input type="text" id="filterTableCode" class="form-control os-input" placeholder="Nhập mã VT...">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label class="os-field-lbl">Trạng Thái (C)</label>
+            <select id="filterTableType" class="form-select os-input" onchange="updateTableView()">
+              <option value="ALL">-- Tất Cả --</option>
+              <option value="NHAP">Chỉ Nhập &amp; Điều chuyển</option>
+              <option value="XUAT">Chỉ Xuất</option>
+            </select>
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label class="os-field-lbl">Tên Vật Tư (D)</label>
+            <input type="text" id="filterTableName" class="form-control os-input" placeholder="Nhập tên thép...">
+          </div>
+          <div class="col-sm-6 col-md-3">
+            <label class="os-field-lbl">Quy Cách (E)</label>
+            <div class="d-flex gap-2">
+              <input type="text" id="filterTableSpec" class="form-control os-input" placeholder="Nhập quy cách...">
+              <button class="os-btn os-btn-ghost px-3" onclick="resetTableFilters()" title="Xóa bộ lọc bảng"><i class="fa-solid fa-rotate-left"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-container" id="diaryTableContainer">
+          <table class="table os-table mb-0" id="dataTable">
+            <thead>
+              <tr>
+                <th>Mã VT (B)</th>
+                <th>Trạng Thái (C)</th>
+                <th>Tên Vật Tư (D)</th>
+                <th>Quy Cách (E)</th>
+                <th>Ngày (F)</th>
+                <th class="text-end">Khối Lượng (G)</th>
+                <th class="text-center">ĐVT (H)</th>
+                <th class="text-end">SL Tờ/Cây (I)</th>
+                <th class="text-center">ĐVT2 (J)</th>
+                <th>Tên Dự Án (K)</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody">
+              <tr><td colspan="10" class="text-center py-5 text-muted fw-bold">Đang tải dữ liệu...</td></tr>
+            </tbody>
+          </table>
+          <div id="diaryLoadMore" class="load-more-bar" style="display: none;">
+            <span id="diaryLoadMoreInfo"></span>
+            <button class="os-btn os-btn-sky" onclick="loadMoreDiaryRows()">Hiển thị thêm 200 dòng</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================================
+         WORKSPACE 8: LỆNH CẤP DƯ TỔNG HỢP (NỘI BỘ - PROTECTED)
+         ========================================================== -->
+    <section id="overAllocatedArea" class="os-workspace" style="display: none;">
+      <div class="os-glass-card os-panel-shell">
+        <div class="os-panel-header">
+          <div class="os-panel-title-wrap">
+            <span class="os-panel-badge badge-rose"><i class="fa-solid fa-triangle-exclamation"></i> KIỂM SOÁT NỘI BỘ</span>
+            <h3 class="os-panel-title">Danh Sách Lệnh Cấp Dư &amp; Khấu Trừ Bù Phiếu</h3>
+          </div>
+          <div class="os-panel-toolbar">
+            <button class="os-btn os-btn-ghost" onclick="closeOverAllocatedView()">
+              <i class="fa-solid fa-xmark"></i><span>Đóng</span>
+            </button>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="table os-table mb-0 text-nowrap">
+            <thead>
+              <tr>
+                <th class="text-center">Phiếu | Lệnh</th>
+                <th class="text-center">Ngày Lập</th>
+                <th class="text-center">Mã VT</th>
+                <th>Tên Vật Tư</th>
+                <th>Quy Cách</th>
+                <th class="text-end">Yêu Cầu</th>
+                <th class="text-center">Đã Cấp</th>
+                <th class="text-center">Vị Trí Xuất</th>
+                <th>Dự Án</th>
+                <th class="text-center" style="width: 210px;">Xử Lý Khấu Trừ</th>
+              </tr>
+            </thead>
+            <tbody id="overAllocatedTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================================================
+       MODALS (UNIFIED STEEL-OS GLASS DESIGN)
+       ============================================================ -->
+
+  <!-- Modal Tra Cứu Tồn Kho -->
+  <div class="modal fade" id="inventoryModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
+    <div class="modal-dialog modal-xl-custom modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header">
+          <div class="d-flex align-items-center gap-2">
+            <span class="os-stat-ico ico-amber"><i class="fa-solid fa-cubes-stacked"></i></span>
+            <div>
+              <h5 class="modal-title fw-bold m-0">TRA CỨU TỒN KHO THÉP CHI TIẾT</h5>
+              <small class="os-modal-sub">Tích chọn dòng bất kỳ để trích xuất báo cáo chọn lọc</small>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button id="btnSelectedCount" class="os-btn os-btn-ghost os-btn-sm" style="display:none;" onclick="clearInvSelection()" title="Xóa toàn bộ các dòng đã chọn">
+              <i class="fa-solid fa-xmark text-danger"></i> Bỏ chọn <span id="countSelectedBadge" class="badge bg-danger ms-1">0</span>
+            </button>
+            <button class="os-btn os-btn-emerald os-btn-sm" onclick="exportToExcel(event, 'TON')"><i class="fa-solid fa-file-excel"></i><span>Excel</span></button>
+            <button class="os-btn os-btn-rose os-btn-sm" onclick="exportReportPDF('TON')"><i class="fa-solid fa-file-pdf"></i><span>PDF</span></button>
+            <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+        </div>
+        <div class="modal-body os-modal-body">
+          <div class="row g-2 mb-3 os-subfilter-box align-items-end">
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Tìm kiếm Mã/Tên:</label>
-              <input type="text" id="searchInv" class="form-control" placeholder="VD: Thép...">
+              <label class="os-field-lbl">Tìm kiếm Mã / Tên</label>
+              <input type="text" id="searchInv" class="form-control os-input" placeholder="VD: 10000032, Thép tấm 12mm...">
             </div>
             <div class="col-md-2">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Phân Nhóm:</label>
-              <select id="filterInvCategory" class="form-select" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
+              <label class="os-field-lbl">Phân Nhóm</label>
+              <select id="filterInvCategory" class="form-select os-input" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
             </div>
             <div class="col-md-2">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1" style="color: #d97706 !important;">Độ dày (Tấm):</label>
+              <label class="os-field-lbl text-amber">Độ dày (Tấm)</label>
               <div class="dropdown">
-                <button class="btn btn-outline-warning dropdown-toggle w-100 text-start fw-bold text-dark bg-white shadow-sm" type="button" id="btnInvThick" data-bs-toggle="dropdown" data-bs-auto-close="outside" style="border-color: #ffc107;">
+                <button class="btn os-thick-dropdown-btn dropdown-toggle w-100 text-start" type="button" id="btnInvThick" data-bs-toggle="dropdown" data-bs-auto-close="outside">
                   -- Tất cả --
                 </button>
-                <ul class="dropdown-menu w-100 shadow-lg border-0" id="menuInvThick" style="max-height: 250px; overflow-y: auto; padding: 0; border-radius: 12px;"></ul>
+                <ul class="dropdown-menu w-100 os-thick-menu" id="menuInvThick"></ul>
               </div>
             </div>
             <div class="col-md-2">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Lọc Batch:</label>
-              <select id="filterInvBatch" class="form-select" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
+              <label class="os-field-lbl">Lọc Batch</label>
+              <select id="filterInvBatch" class="form-select os-input" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
             </div>
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Lọc Dự Án:</label>
-              <select id="filterInvProject" class="form-select" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
+              <label class="os-field-lbl">Lọc Dự Án</label>
+              <select id="filterInvProject" class="form-select os-input" onchange="filterInventoryData()"><option value="ALL">-- Tất cả --</option></select>
             </div>
           </div>
-          <div class="table-container p-1" style="max-height: 50vh;">
-            <table class="table table-hover mb-0 text-nowrap">
-              <thead class="table-warning">
+
+          <div class="table-container" style="max-height: 54vh;">
+            <table class="table os-table mb-0 text-nowrap">
+              <thead>
                 <tr>
-                  <th class="text-center" style="width: 40px; background-color: #ffc107 !important; color: #000 !important;">
+                  <th class="text-center" style="width: 42px;">
                     <input class="form-check-input" type="checkbox" id="selectAllInv" onchange="toggleSelectAllInv(this)" title="Chọn/Bỏ chọn tất cả">
                   </th>
                   <th class="text-center">Phân Nhóm</th>
@@ -719,115 +959,115 @@
               <tbody id="invTableBody"></tbody>
             </table>
             <div id="invLoadMore" class="load-more-bar" style="display: none;">
-              <span id="invLoadMoreInfo" class="text-secondary fw-bold"></span>
-              <button class="btn btn-sm btn-primary" onclick="loadMoreInvRows()">Hiển thị thêm 200 dòng</button>
+              <span id="invLoadMoreInfo"></span>
+              <button class="os-btn os-btn-sky os-btn-sm" onclick="loadMoreInvRows()">Hiển thị thêm 200 dòng</button>
             </div>
           </div>
-          <div class="text-end mt-3 fw-bold text-secondary small" id="invRecordCount">Hiển thị: 0 kết quả</div>
+          <div class="text-end mt-2 small fw-bold os-muted" id="invRecordCount">Hiển thị: 0 kết quả</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal Giao Dịch -->
+  <!-- Modal Chi Tiết Giao Dịch Nhập / Xuất -->
   <div class="modal fade" id="transactionModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
     <div class="modal-dialog modal-xl-custom modal-dialog-centered modal-dialog-scrollable">
-      <div class="modal-content">
-        <div class="modal-header text-white" id="transModalHeader" style="background: linear-gradient(135deg, var(--primary-color), #e53e3e);">
-          <h5 class="modal-title fw-bold" id="transModalLabel"><i class="fa-solid fa-list me-2"></i> CHI TIẾT GIAO DỊCH</h5>
-          <div>
-            <button id="btnTransSelectedCount" class="btn btn-dark btn-sm fw-bold me-2" style="display:none;" onclick="clearTransSelection()" title="Xóa toàn bộ các dòng đã chọn">
-              <i class="fa-solid fa-xmark text-danger me-1"></i> Bỏ chọn <span id="countTransSelectedBadge" class="badge bg-danger ms-1">0</span>
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header" id="transModalHeader">
+          <h5 class="modal-title fw-bold m-0" id="transModalLabel"><i class="fa-solid fa-list me-2"></i> CHI TIẾT GIAO DỊCH</h5>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button id="btnTransSelectedCount" class="os-btn os-btn-ghost os-btn-sm" style="display:none;" onclick="clearTransSelection()" title="Xóa toàn bộ các dòng đã chọn">
+              <i class="fa-solid fa-xmark text-danger"></i> Bỏ chọn <span id="countTransSelectedBadge" class="badge bg-danger ms-1">0</span>
             </button>
-            <button class="btn btn-success btn-sm fw-bold me-2 text-white" onclick="exportToExcel(event, currentTransType)"><i class="fa-solid fa-file-excel me-1"></i> Excel</button>
-            <button class="btn btn-light btn-sm fw-bold me-2 text-danger" onclick="exportReportPDF(currentTransType)"><i class="fa-solid fa-file-pdf me-1"></i> PDF</button>
-            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            <button class="os-btn os-btn-emerald os-btn-sm" onclick="exportToExcel(event, currentTransType)"><i class="fa-solid fa-file-excel"></i><span>Excel</span></button>
+            <button class="os-btn os-btn-rose os-btn-sm" onclick="exportReportPDF(currentTransType)"><i class="fa-solid fa-file-pdf"></i><span>PDF</span></button>
+            <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
           </div>
         </div>
-        <div class="modal-body p-4 bg-light">
-          <div class="row g-3 mb-4 p-3 rounded-4 shadow-sm border bg-white align-items-end">
+        <div class="modal-body os-modal-body">
+          <div class="row g-2 mb-3 os-subfilter-box align-items-end">
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Tìm kiếm Mã / Tên:</label>
-              <input type="text" id="searchTrans" class="form-control" placeholder="VD: Thép...">
+              <label class="os-field-lbl">Tìm kiếm Mã / Tên</label>
+              <input type="text" id="searchTrans" class="form-control os-input" placeholder="VD: Thép tấm...">
             </div>
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1" style="color: #d97706 !important;">Độ dày (Tấm):</label>
+              <label class="os-field-lbl text-amber">Độ dày (Tấm)</label>
               <div class="dropdown">
-                <button class="btn btn-outline-warning dropdown-toggle w-100 text-start fw-bold text-dark bg-white shadow-sm" type="button" id="btnTransThick" data-bs-toggle="dropdown" data-bs-auto-close="outside" style="border-color: #ffc107;">
+                <button class="btn os-thick-dropdown-btn dropdown-toggle w-100 text-start" type="button" id="btnTransThick" data-bs-toggle="dropdown" data-bs-auto-close="outside">
                   -- Tất cả --
                 </button>
-                <ul class="dropdown-menu w-100 shadow-lg border-0" id="menuTransThick" style="max-height: 250px; overflow-y: auto; padding: 0; border-radius: 12px;"></ul>
+                <ul class="dropdown-menu w-100 os-thick-menu" id="menuTransThick"></ul>
               </div>
             </div>
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Lọc Quy Cách:</label>
-              <select id="filterTransSpec" class="form-select" onchange="filterTransactionData()"><option value="ALL">-- Tất cả --</option></select>
+              <label class="os-field-lbl">Lọc Quy Cách</label>
+              <select id="filterTransSpec" class="form-select os-input" onchange="filterTransactionData()"><option value="ALL">-- Tất cả --</option></select>
             </div>
             <div class="col-md-3">
-              <label class="form-label fw-bold text-secondary small text-uppercase mb-1">Lọc Dự Án:</label>
-              <select id="filterTransProject" class="form-select" onchange="filterTransactionData()"><option value="ALL">-- Tất cả --</option></select>
+              <label class="os-field-lbl">Lọc Dự Án</label>
+              <select id="filterTransProject" class="form-select os-input" onchange="filterTransactionData()"><option value="ALL">-- Tất cả --</option></select>
             </div>
           </div>
-          <div class="table-container p-1" style="max-height: 50vh;">
-            <table class="table table-hover mb-0 text-nowrap">
-              <thead class="table-dark" id="transTableHead"></thead>
+          <div class="table-container" style="max-height: 54vh;">
+            <table class="table os-table mb-0 text-nowrap">
+              <thead id="transTableHead"></thead>
               <tbody id="transTableBody"></tbody>
             </table>
             <div id="transLoadMore" class="load-more-bar" style="display: none;">
-              <span id="transLoadMoreInfo" class="text-secondary fw-bold"></span>
-              <button class="btn btn-sm btn-primary" onclick="loadMoreTransRows()">Hiển thị thêm 200 dòng</button>
+              <span id="transLoadMoreInfo"></span>
+              <button class="os-btn os-btn-sky os-btn-sm" onclick="loadMoreTransRows()">Hiển thị thêm 200 dòng</button>
             </div>
           </div>
-          <div class="text-end mt-3 fw-bold text-secondary small" id="transRecordCount">Hiển thị: 0 kết quả</div>
+          <div class="text-end mt-2 small fw-bold os-muted" id="transRecordCount">Hiển thị: 0 kết quả</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Password Modal -->
+  <!-- Password Security Modal -->
   <div class="modal fade" id="passwordModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header bg-danger text-white py-3 border-bottom-0">
-          <h6 class="modal-title fw-bold m-0 fs-5"><i class="fa-solid fa-lock me-2"></i>Xác nhận bảo mật</h6>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header">
+          <h6 class="modal-title fw-bold m-0"><i class="fa-solid fa-shield-halved text-amber me-2"></i>Xác Thực Quyền</h6>
+          <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="modal-body bg-white p-4">
-          <p class="small text-secondary mb-3 fw-bold">Nhập mật khẩu để tiếp tục:</p>
-          <input type="password" id="savePasswordInput" class="form-control form-control-lg text-center fw-bold" placeholder="***" onkeypress="if(event.key === 'Enter') verifyPasswordAndSave()" style="letter-spacing: 5px;">
-          <div id="passwordError" class="text-danger small fw-bold mt-3 text-center" style="display: none;"><i class="fa-solid fa-circle-exclamation me-1"></i>Mật khẩu không chính xác!</div>
+        <div class="modal-body os-modal-body text-center py-4">
+          <p class="small os-muted mb-3 fw-semibold">Nhập mã PIN bảo mật để mở khóa thao tác:</p>
+          <input type="password" id="savePasswordInput" class="form-control os-input form-control-lg text-center fw-bold" placeholder="•••" onkeypress="if(event.key === 'Enter') verifyPasswordAndSave()" style="letter-spacing: 6px; font-family: 'JetBrains Mono', monospace;">
+          <div id="passwordError" class="text-danger small fw-bold mt-3" style="display: none;"><i class="fa-solid fa-circle-exclamation me-1"></i>Mật khẩu không chính xác!</div>
         </div>
-        <div class="modal-footer py-3 bg-light border-top-0 justify-content-between">
-          <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Hủy</button>
-          <button type="button" class="btn btn-danger fw-bold" onclick="verifyPasswordAndSave()">Xác Nhận</button>
+        <div class="modal-footer os-modal-footer justify-content-between">
+          <button type="button" class="os-btn os-btn-ghost" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="os-btn os-btn-emerald px-4" onclick="verifyPasswordAndSave()"><i class="fa-solid fa-unlock-keyhole"></i><span>Xác Nhận</span></button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal Phân Bổ (Allocation) -->
+  <!-- Modal Phân Bổ Xuất Kho (Allocation) -->
   <div class="modal fade" id="allocationModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header bg-primary text-white border-bottom-0 py-3">
-          <h5 class="modal-title fw-bold fs-4" id="allocModalTitle"><i class="fa-solid fa-boxes-stacked me-2"></i>CHI TIẾT XUẤT KHO</h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header">
+          <h5 class="modal-title fw-bold m-0" id="allocModalTitle"><i class="fa-solid fa-boxes-stacked text-sky me-2"></i>PHÂN BỔ VỊ TRÍ XUẤT KHO</h5>
+          <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="modal-body bg-light p-4">
-          <div class="d-flex justify-content-between align-items-center mb-4 p-4 bg-white rounded-4 border shadow-sm">
+        <div class="modal-body os-modal-body">
+          <div class="d-flex justify-content-between align-items-center mb-3 p-3 os-subfilter-box">
             <div>
-              <div class="text-secondary small fw-bold text-uppercase">Mã Vật Tư</div>
-              <div class="fs-4 fw-bold text-dark" id="allocModalMaterialCode">-</div>
+              <div class="os-field-lbl">Mã Vật Tư</div>
+              <div class="fs-5 fw-bold" id="allocModalMaterialCode">-</div>
             </div>
             <div class="text-end">
-              <div class="text-secondary small fw-bold text-uppercase">Số lượng yêu cầu</div>
-              <div class="fs-3 fw-bold text-danger" id="allocModalReqQty">0</div>
+              <div class="os-field-lbl">Số Lượng Yêu Cầu</div>
+              <div class="fs-3 fw-bold text-amber os-mono" id="allocModalReqQty">0</div>
             </div>
           </div>
 
-          <div class="table-container p-1" style="max-height: 40vh;">
-            <table class="table table-hover table-bordered mb-0">
-              <thead class="table-primary text-center align-middle">
+          <div class="table-container" style="max-height: 40vh;">
+            <table class="table os-table mb-0">
+              <thead>
                 <tr>
                   <th class="text-start ps-3">Vị Trí Tồn Thực Tế</th>
                   <th class="text-center">Batch / Quy Cách</th>
@@ -840,14 +1080,14 @@
             </table>
           </div>
 
-          <div class="d-flex justify-content-between align-items-center mt-4 px-2">
-            <span class="fw-bold text-secondary fs-6">Tổng đã chọn: <span id="allocTotalSelected" class="text-success fs-4 ms-2 fw-bolder">0</span></span>
-            <span id="allocWarning" class="text-danger fw-bold p-2 rounded border border-danger" style="display:none;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Vượt quá yêu cầu!</span>
+          <div class="d-flex justify-content-between align-items-center mt-3 px-1">
+            <span class="fw-bold os-muted">Tổng đã chọn: <span id="allocTotalSelected" class="text-success fs-4 ms-2 fw-bolder os-mono">0</span></span>
+            <span id="allocWarning" class="badge bg-danger p-2" style="display:none;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Vượt quá yêu cầu!</span>
           </div>
         </div>
-        <div class="modal-footer bg-white border-top-0 py-3">
-          <button type="button" class="btn btn-outline-secondary px-4 fw-bold" data-bs-dismiss="modal">Hủy</button>
-          <button type="button" class="btn btn-primary px-5 fw-bold" id="btnConfirmAlloc" onclick="confirmAllocation()">Xác Nhận Xuất</button>
+        <div class="modal-footer os-modal-footer justify-content-between">
+          <button type="button" class="os-btn os-btn-ghost" data-bs-dismiss="modal">Hủy</button>
+          <button type="button" class="os-btn os-btn-sky px-4" id="btnConfirmAlloc" onclick="confirmAllocation()"><i class="fa-solid fa-check"></i><span>Xác Nhận Xuất</span></button>
         </div>
       </div>
     </div>
@@ -856,72 +1096,72 @@
   <!-- Modal Phân Bổ / Chuyển Thép Trên Kho 3D -->
   <div class="modal fade" id="bayAllocateModal" tabindex="-1" aria-hidden="true" data-bs-focus="false">
     <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header bg-primary text-white py-3 border-bottom-0">
-          <h5 class="modal-title fw-bold m-0" id="bayAllocModalTitle"><i class="fa-solid fa-boxes-packing me-2"></i>Phân Bổ Thép Vào Vị Trí</h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header">
+          <h5 class="modal-title fw-bold m-0" id="bayAllocModalTitle"><i class="fa-solid fa-boxes-packing text-sky me-2"></i>Phân Bổ Thép Vào Vị Trí</h5>
+          <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="modal-body bg-white p-4">
+        <div class="modal-body os-modal-body">
           <input type="hidden" id="bayAllocMode" value="add">
           <input type="hidden" id="bayAllocFromLoc" value="">
           <input type="hidden" id="bayAllocOrigIndex" value="-1">
 
-          <!-- Khu chọn vật tư (khi thêm mới) -->
           <div id="bayAllocPickerGroup" class="mb-3">
-            <label class="form-label fw-bold text-secondary small text-uppercase">Chọn nhanh từ Danh mục Vật tư (zmm07):</label>
-            <select id="bayAllocMasterSelect" class="form-select" onchange="Warehouse3D.onMasterItemPicked(this.value)">
+            <label class="os-field-lbl">Chọn nhanh từ Danh mục Vật tư (ZMM07)</label>
+            <select id="bayAllocMasterSelect" class="form-select os-input" onchange="Warehouse3D.onMasterItemPicked(this.value)">
               <option value="">-- Gõ tìm Mã VT / Tên thép... --</option>
             </select>
           </div>
 
           <div class="row g-2 mb-3">
             <div class="col-5">
-              <label class="form-label fw-bold text-dark small mb-1">Mã VT:</label>
-              <input type="text" id="bayAllocCode" class="form-control form-control-sm" placeholder="VD: 10000032">
+              <label class="os-field-lbl">Mã VT</label>
+              <input type="text" id="bayAllocCode" class="form-control os-input" placeholder="VD: 10000032">
             </div>
             <div class="col-7">
-              <label class="form-label fw-bold text-dark small mb-1">Batch / Quy Cách:</label>
-              <input type="text" id="bayAllocBatch" class="form-control form-control-sm" placeholder="VD: 2X12CN">
+              <label class="os-field-lbl">Batch / Quy Cách</label>
+              <input type="text" id="bayAllocBatch" class="form-control os-input" placeholder="VD: 2X12CN">
             </div>
           </div>
 
           <div class="mb-3">
-            <label class="form-label fw-bold text-dark small mb-1">Tên Vật Tư:</label>
-            <input type="text" id="bayAllocName" class="form-control form-control-sm" placeholder="VD: Thép tấm 12mm Q355B">
+            <label class="os-field-lbl">Tên Vật Tư</label>
+            <input type="text" id="bayAllocName" class="form-control os-input" placeholder="VD: Thép tấm 12mm Q355B">
           </div>
 
           <div class="mb-3">
-            <label class="form-label fw-bold text-dark small mb-1">Dự Án:</label>
-            <input type="text" id="bayAllocProject" class="form-control form-control-sm" placeholder="VD: DA TN APEC S2...">
+            <label class="os-field-lbl">Dự Án</label>
+            <input type="text" id="bayAllocProject" class="form-control os-input" placeholder="VD: DA TN APEC S2...">
           </div>
 
           <div class="row g-2">
             <div class="col-6">
-              <label class="form-label fw-bold text-primary small mb-1" id="bayAllocTargetLbl">Vị Trí Đích:</label>
-              <select id="bayAllocTargetLoc" class="form-select form-select-sm fw-bold"></select>
+              <label class="os-field-lbl text-sky" id="bayAllocTargetLbl">Vị Trí Đích</label>
+              <select id="bayAllocTargetLoc" class="form-select os-input fw-bold"></select>
             </div>
             <div class="col-6">
-              <label class="form-label fw-bold text-danger small mb-1" id="bayAllocQtyLbl">Số Lượng (SL):</label>
-              <input type="number" id="bayAllocQty" class="form-control form-control-sm fw-bold text-danger text-center" min="0.01" step="any" placeholder="Nhập SL...">
+              <label class="os-field-lbl text-amber" id="bayAllocQtyLbl">Số Lượng (SL)</label>
+              <input type="number" id="bayAllocQty" class="form-control os-input fw-bold text-center" min="0.01" step="any" placeholder="Nhập SL...">
             </div>
           </div>
+
           <div class="row g-2 mt-2" id="bayAllocStackPosGroup">
             <div class="col-8">
-              <label class="form-label fw-bold text-dark small mb-1"><i class="fa-solid fa-layer-group text-warning me-1"></i>Vị Trí Xếp Trong Chồng (STT):</label>
-              <select id="bayAllocStackPos" class="form-select form-select-sm fw-bold" onchange="document.getElementById('bayAllocSttCol').style.display = (this.value === 'at_stt' ? 'block' : 'none');">
+              <label class="os-field-lbl"><i class="fa-solid fa-layer-group text-amber me-1"></i>Vị Trí Xếp Trong Chồng (STT)</label>
+              <select id="bayAllocStackPos" class="form-select os-input fw-bold" onchange="document.getElementById('bayAllocSttCol').style.display = (this.value === 'at_stt' ? 'block' : 'none');">
                 <option value="top">Đặt lên Đỉnh chồng (STT trên cùng)</option>
                 <option value="bottom">Đặt dưới Đáy chồng (STT #1 dưới cùng)</option>
                 <option value="at_stt">Chèn vào đúng vị trí STT #...</option>
               </select>
             </div>
             <div class="col-4" id="bayAllocSttCol" style="display:none;">
-              <label class="form-label fw-bold text-primary small mb-1">Số STT #:</label>
-              <input type="number" id="bayAllocTargetStt" class="form-control form-control-sm fw-bold text-center" min="1" step="1" value="1" placeholder="STT...">
+              <label class="os-field-lbl text-sky">Số STT #</label>
+              <input type="number" id="bayAllocTargetStt" class="form-control os-input fw-bold text-center" min="1" step="1" value="1" placeholder="STT...">
             </div>
           </div>
         </div>
-        <div class="modal-footer bg-light py-3 border-top-0 justify-content-between">
-          <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Hủy</button>
+        <div class="modal-footer os-modal-footer justify-content-between">
+          <button type="button" class="os-btn os-btn-ghost" data-bs-dismiss="modal">Hủy</button>
           <button type="button" class="btn btn-success fw-bold px-4" id="btnConfirmBayAlloc" onclick="Warehouse3D.submitBayAllocation()">
             <i class="fa-solid fa-check me-1"></i> Xác Nhận Lưu
           </button>
@@ -933,63 +1173,97 @@
   <!-- Modal Cấu Hình Kết Nối Google Sheets API -->
   <div class="modal fade" id="apiConfigModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header text-white py-3" style="background: linear-gradient(135deg, #2e3b57, #202a41);">
-          <h5 class="modal-title fw-bold m-0"><i class="fa-solid fa-cloud-arrow-up me-2"></i>Kết Nối Google Sheets (Live API)</h5>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      <div class="modal-content os-modal">
+        <div class="modal-header os-modal-header">
+          <h5 class="modal-title fw-bold m-0"><i class="fa-solid fa-cloud-bolt text-emerald me-2"></i>Kết Nối Google Sheets (Live API)</h5>
+          <button type="button" class="os-modal-close" data-bs-dismiss="modal" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="modal-body bg-white p-4">
-          <div class="alert alert-info border-0 rounded-3 small mb-3">
-            <i class="fa-solid fa-circle-info me-2"></i>
+        <div class="modal-body os-modal-body">
+          <div class="os-subfilter-box mb-3 small">
+            <i class="fa-solid fa-circle-info text-sky me-2"></i>
             <strong>Cách kết nối dữ liệu trực tiếp:</strong>
             Dán file <code>api-backend/Code.gs</code> vào dự án Apps Script &rarr; bấm <strong>Triển khai (Deploy) &rarr; Ứng dụng web (Web app)</strong> &rarr; dán đường link <code>https://script.google.com/macros/s/.../exec</code> vào ô bên dưới.
           </div>
           <div class="mb-3">
-            <label class="form-label fw-bold text-dark small text-uppercase">Apps Script Web App URL:</label>
-            <input type="url" id="apiUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
-            <div class="form-text">Để trống nếu muốn chạy bằng dữ liệu Snapshot đã xuất sẵn từ Google Sheet.</div>
+            <label class="os-field-lbl">Apps Script Web App URL</label>
+            <input type="url" id="apiUrlInput" class="form-control os-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
+            <div class="small os-muted mt-1">Để trống nếu muốn chạy bằng dữ liệu Snapshot đã trích xuất sẵn từ Google Sheet.</div>
           </div>
-          <div class="d-flex justify-content-between align-items-center bg-light p-3 rounded-3 border">
+          <div class="d-flex justify-content-between align-items-center os-subfilter-box">
             <div>
-              <div class="small fw-bold text-secondary">Trạng thái bộ nhớ đệm (IndexedDB Cache):</div>
-              <div id="cacheInfoText" class="small text-muted">Đang kiểm tra...</div>
+              <div class="small fw-bold">Bộ nhớ đệm cục bộ (IndexedDB Cache)</div>
+              <div id="cacheInfoText" class="small os-muted">Đang kiểm tra...</div>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearLocalCacheAction()">
-              <i class="fa-solid fa-trash-can me-1"></i> Xóa Cache
+            <button type="button" class="os-btn os-btn-ghost os-btn-sm" onclick="clearLocalCacheAction()">
+              <i class="fa-solid fa-trash-can text-danger"></i><span>Xóa Cache</span>
             </button>
           </div>
         </div>
-        <div class="modal-footer bg-light py-3 border-top-0 justify-content-between">
-          <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Đóng</button>
-          <button type="button" class="btn btn-success fw-bold px-4" onclick="saveApiConfig()">
-            <i class="fa-solid fa-floppy-disk me-1"></i> Lưu &amp; Đồng Bộ Ngay
+        <div class="modal-footer os-modal-footer justify-content-between">
+          <button type="button" class="os-btn os-btn-ghost" data-bs-dismiss="modal">Đóng</button>
+          <button type="button" class="os-btn os-btn-emerald px-4" onclick="saveApiConfig()">
+            <i class="fa-solid fa-floppy-disk"></i><span>Lưu &amp; Đồng Bộ Ngay</span>
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation Bar (chỉ hiện trên Mobile/Tablet < 992px) -->
-  <nav id="mobileBottomNav" class="mobile-bottom-nav no-print" aria-label="Điều hướng nhanh">
-    <button type="button" class="mobile-nav-btn active" data-mnav="home" onclick="resetViews(); setMobileNavActive('home');">
-      <i class="fa-solid fa-house"></i>
+  <!-- ============================================================
+       MOBILE BOTTOM NAVIGATION & MORE SHEET (< 992px)
+       ============================================================ -->
+  <div class="os-mobile-sheet-backdrop no-print" id="mobileSheetBackdrop" onclick="closeMobileMoreSheet()"></div>
+  <div class="os-mobile-sheet no-print" id="mobileMoreSheet">
+    <div class="os-mobile-sheet-handle"></div>
+    <div class="os-mobile-sheet-title">KHÔNG GIAN LÀM VIỆC &amp; QUẢN TRỊ</div>
+    <div class="os-mobile-sheet-grid">
+      <button type="button" class="os-msheet-btn" onclick="switchWorkspace('incoming'); closeMobileMoreSheet();">
+        <i class="fa-solid fa-truck-ramp-box text-emerald"></i><span>Kế Hoạch Hàng Về</span>
+      </button>
+      <button type="button" class="os-msheet-btn" onclick="switchWorkspace('transfer'); closeMobileMoreSheet();">
+        <i class="fa-solid fa-arrow-right-arrow-left text-amber"></i><span>Điều Chuyển Block</span>
+      </button>
+      <button type="button" class="os-msheet-btn" onclick="switchWorkspace('z93'); closeMobileMoreSheet();">
+        <i class="fa-solid fa-diagram-project text-violet"></i><span>Chuyển Tồn Z93</span>
+      </button>
+      <button type="button" class="os-msheet-btn" onclick="openPasswordModal('unlock_diary'); closeMobileMoreSheet();">
+        <i class="fa-solid fa-table-list text-sky"></i><span>Nhật Ký Nhập Xuất</span>
+      </button>
+      <button type="button" class="os-msheet-btn" onclick="openPasswordModal('unlock_over'); closeMobileMoreSheet();">
+        <i class="fa-solid fa-triangle-exclamation text-rose"></i><span>Lệnh Cấp Dư</span>
+      </button>
+      <button type="button" class="os-msheet-btn" onclick="openApiConfigModal(); closeMobileMoreSheet();">
+        <i class="fa-solid fa-cloud-bolt text-emerald"></i><span>Kết Nối Sheet API</span>
+      </button>
+      <a class="os-msheet-btn text-decoration-none" href="https://script.google.com/macros/s/AKfycbx_oCGxTvLjw49LXKXtyR8mXijdgH-w3T-_HHIiIb8m1K3sJfJW_x8mJRfoTw4nVbuD/exec" target="_blank" rel="noopener">
+        <i class="fa-solid fa-map-location-dot text-violet"></i><span>Tiến Độ DA ↗</span>
+      </a>
+      <a class="os-msheet-btn text-decoration-none" href="https://script.google.com/macros/s/AKfycbyW9fLwEXojWtdJ3foMZiaECAIE9uS_pZjNUHhiEPpUbkUxl2daHvAWaIi-1Ami-moE/exec" target="_blank" rel="noopener">
+        <i class="fa-solid fa-cubes text-sky"></i><span>Thép Dư Remain ↗</span>
+      </a>
+    </div>
+  </div>
+
+  <nav id="mobileBottomNav" class="mobile-bottom-nav no-print" aria-label="Điều hướng di động">
+    <button type="button" class="mobile-nav-btn active" data-mnav="overview" onclick="switchWorkspace('overview')">
+      <i class="fa-solid fa-chart-pie"></i>
       <span>Tổng Quan</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-mnav="progressArea" onclick="toggleAreaFromSidebar('progressArea', document.querySelector('.sidebar-item[onclick*=\'progressArea\']')); setMobileNavActive('progressArea');">
-      <i class="fa-solid fa-chart-line"></i>
+    <button type="button" class="mobile-nav-btn" data-mnav="warehouse3d" onclick="switchWorkspace('warehouse3d')">
+      <i class="fa-solid fa-cube"></i>
+      <span>Kho 3D</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-mnav="progress" onclick="switchWorkspace('progress')">
+      <i class="fa-solid fa-bolt"></i>
       <span>Tiến Độ</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-mnav="inventory" onclick="openInventoryModal()">
       <i class="fa-solid fa-cubes-stacked"></i>
       <span>Tồn Kho</span>
     </button>
-    <button type="button" class="mobile-nav-btn" data-mnav="warehouse3dArea" onclick="toggleAreaFromSidebar('warehouse3dArea', document.querySelector('.sidebar-item[onclick*=\'warehouse3dArea\']')); setMobileNavActive('warehouse3dArea');">
-      <i class="fa-solid fa-cube"></i>
-      <span>Kho 3D</span>
-    </button>
-    <button type="button" class="mobile-nav-btn" data-mnav="menu" onclick="toggleSidebar()">
-      <i class="fa-solid fa-bars"></i>
-      <span>Menu</span>
+    <button type="button" class="mobile-nav-btn" data-mnav="more" onclick="toggleMobileMoreSheet()">
+      <i class="fa-solid fa-grip"></i>
+      <span>Thêm</span>
     </button>
   </nav>
 
@@ -1005,14 +1279,14 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://npmcdn.com/flatpickr/dist/l10n/vn.js"></script>
 
-  <!-- Real Data Snapshot (allows instant file:// opening with zero CORS issues) -->
+  <!-- Real Data Snapshot (instant file:// loading) -->
   <script src="data/snapshot.js"></script>
 
-  <!-- Three.js UMD (chạy mượt cả file:// lẫn Mobile) -->
+  <!-- Three.js UMD -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
-  <!-- App JS Modules -->
+  <!-- SteelOS JS Modules -->
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/api.js"></script>

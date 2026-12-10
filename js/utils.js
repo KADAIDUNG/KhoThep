@@ -31,11 +31,18 @@ function escapeJsStr(str) {
 function showAppToast(msg, variant = "warning") {
     const container = document.getElementById('appToastContainer');
     if (!container) return;
+    const palette = {
+        success: { border: '#10b981', icon: 'fa-circle-check text-emerald' },
+        danger:  { border: '#f43f5e', icon: 'fa-triangle-exclamation text-rose' },
+        warning: { border: '#f59e0b', icon: 'fa-circle-exclamation text-amber' },
+        info:    { border: '#38bdf8', icon: 'fa-circle-info text-sky' }
+    }[variant] || { border: '#38bdf8', icon: 'fa-circle-info text-sky' };
+
     const el = document.createElement('div');
-    el.className = `alert alert-${variant} shadow-lg fw-bold mb-2 py-2 px-3 rounded-3`;
-    el.innerHTML = `<i class="fa-solid fa-circle-info me-2"></i>${msg}`;
+    el.style.cssText = `background:var(--os-modal-bg); color:var(--os-text); border:1px solid var(--os-border-strong); border-left:4px solid ${palette.border}; border-radius:12px; padding:10px 14px; margin-bottom:8px; font-size:0.82rem; font-weight:700; box-shadow:var(--os-shadow-float); display:flex; align-items:center; gap:9px; max-width:380px;`;
+    el.innerHTML = `<i class="fa-solid ${palette.icon}"></i><span>${msg}</span>`;
     container.appendChild(el);
-    setTimeout(() => { el.remove(); }, 3200);
+    setTimeout(() => { el.remove(); }, 3400);
 }
 
 function setTopLoading(active) {

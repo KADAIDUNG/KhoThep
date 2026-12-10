@@ -16,16 +16,16 @@ function renderDiaryRowHtml(r) {
     const displayAltQty = getCleanAltQty(r.name, r.spec, r.altQty, r.qty);
 
     return `<tr>
-        <td><span class="badge bg-dark">${escapeHtml(r.code)}</span></td>
+        <td><span class="os-code-badge">${escapeHtml(r.code)}</span></td>
         <td><span class="${badgeClass}">${escapeHtml(r.type)}</span></td>
-        <td class="fw-bold text-dark">${escapeHtml(r.name)}</td>
-        <td><small class="text-secondary bg-light border p-1 rounded">${escapeHtml(r.spec)}</small></td>
-        <td class="text-nowrap">${escapeHtml(r.date)}</td>
+        <td class="fw-bold">${escapeHtml(r.name)}</td>
+        <td><span class="os-spec-chip">${escapeHtml(r.spec)}</span></td>
+        <td class="text-nowrap os-mono">${escapeHtml(r.date)}</td>
         <td class="text-end ${qClass}">${fmt(parseFloat(r.qty) || 0)}</td>
         <td class="text-center">${escapeHtml(r.unit)}</td>
-        <td class="text-end fw-bold text-success">${fmt(displayAltQty)}</td>
+        <td class="text-end fw-bold text-emerald os-mono">${fmt(displayAltQty)}</td>
         <td class="text-center">${escapeHtml(r.altUnit)}</td>
-        <td class="fw-bold text-primary">${escapeHtml(r.project)}</td>
+        <td class="fw-bold text-sky">${escapeHtml(r.project)}</td>
     </tr>`;
 }
 
@@ -195,18 +195,18 @@ function renderInvRowHtml(r) {
     const note = plantCode.startsWith("10") ? "Chuyển tồn Plant" : "";
 
     return `<tr>
-        <td class="text-center align-middle"><input class="form-check-input border-secondary shadow-sm inv-checkbox" type="checkbox" style="width:1.2rem; height:1.2rem; cursor:pointer;" onchange="toggleInvSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
-        <td class="text-center align-middle"><span class="badge bg-success">${escapeHtml(r.category || 'N/A')}</span></td>
-        <td class="text-center align-middle"><span class="badge bg-secondary fs-6">${escapeHtml(r.code)}</span></td>
-        <td class="fw-bold text-primary align-middle">${escapeHtml(r.name)}</td>
-        <td class="text-center align-middle"><small class="fw-bold text-dark border p-1 rounded bg-light">${escapeHtml(r.batch || 'N/A')}</small></td>
-        <td class="text-center fw-bold text-danger fs-6 align-middle">${fmt(r.qty)}</td>
+        <td class="text-center align-middle"><input class="form-check-input inv-checkbox" type="checkbox" style="width:1.15rem; height:1.15rem; cursor:pointer;" onchange="toggleInvSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
+        <td class="text-center align-middle"><span class="badge-nhap">${escapeHtml(r.category || 'N/A')}</span></td>
+        <td class="text-center align-middle"><span class="os-code-badge">${escapeHtml(r.code)}</span></td>
+        <td class="fw-bold text-sky align-middle">${escapeHtml(r.name)}</td>
+        <td class="text-center align-middle"><span class="os-spec-chip">${escapeHtml(r.batch || 'N/A')}</span></td>
+        <td class="text-end fw-bold text-amber os-mono align-middle">${fmt(r.qty)}</td>
         <td class="text-center align-middle">${escapeHtml(r.unit || 'KG')}</td>
-        <td class="text-center fw-bold text-success fs-6 align-middle">${fmt(displayAltQty)}</td>
+        <td class="text-end fw-bold text-emerald os-mono align-middle">${fmt(displayAltQty)}</td>
         <td class="text-center align-middle">${escapeHtml(r.altUnit || 'Tấm')}</td>
-        <td class="text-center fw-bold text-secondary align-middle">${escapeHtml(plantCode)}</td>
-        <td class="text-center align-middle"><span class="text-danger small fw-bold">${note}</span></td>
-        <td class="text-center fw-bold text-dark align-middle">${escapeHtml(r.project)}</td>
+        <td class="text-center fw-bold os-muted os-mono align-middle">${escapeHtml(plantCode)}</td>
+        <td class="text-center align-middle"><span class="text-rose small fw-bold">${note}</span></td>
+        <td class="fw-bold align-middle">${escapeHtml(r.project)}</td>
     </tr>`;
 }
 
@@ -417,20 +417,20 @@ function openTransactionModal(type) {
     const dateMode = document.getElementById('dateMode').value;
 
     if (type === 'NHAP') {
-        header.style.background = "linear-gradient(135deg, #10b981, #059669)";
+        header.style.borderTop = "3px solid #f97316";
         if (dateMode === 'all' || !hasActiveDateSelection()) {
-            title.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket me-2"></i> TỔNG HỢP NHẬP (TỒN + XUẤT)';
+            title.innerHTML = '<i class="fa-solid fa-arrow-down-long text-orange me-2"></i> TỔNG HỢP THÉP NHẬP (TỒN + XUẤT)';
             rawTransDetailData = generateDerivedNhapData();
         } else {
-            title.innerHTML = '<i class="fa-solid fa-arrow-right-to-bracket me-2"></i> NHẬT KÝ THÉP NHẬP (TRONG KỲ)';
+            title.innerHTML = '<i class="fa-solid fa-arrow-down-long text-orange me-2"></i> NHẬT KÝ THÉP NHẬP (TRONG KỲ)';
             rawTransDetailData = currentData.filter(r => getTransactionLogic(r.qty, r.type).in > 0).map(r => ({
                 date: r.date, code: r.code, name: r.name, spec: r.spec, qty: Math.abs(r.qty),
                 unit: r.unit, altQty: Math.abs(r.altQty || 0), altUnit: r.altUnit, project: r.project, type: r.type
             }));
         }
     } else {
-        header.style.background = "linear-gradient(135deg, #e53e3e, #c53030)";
-        title.innerHTML = '<i class="fa-solid fa-arrow-right-from-bracket me-2"></i> BẢNG NHẬT KÝ THÉP XUẤT';
+        header.style.borderTop = "3px solid #dc2626";
+        title.innerHTML = '<i class="fa-solid fa-arrow-up-long text-rose me-2"></i> BẢNG NHẬT KÝ THÉP XUẤT';
         rawTransDetailData = currentData.filter(r => getTransactionLogic(r.qty, r.type).out > 0).map(r => ({
             date: r.date, code: r.code, name: r.name, spec: r.spec, qty: Math.abs(r.qty),
             unit: r.unit, altQty: Math.abs(r.altQty || 0), altUnit: r.altUnit, project: r.project, type: r.type
@@ -448,50 +448,50 @@ function openTransactionModal(type) {
     }
 }
 
-function renderTransRowHtml(r, dateMode) {
+function renderTransRowHtml(r, isDerivedAllTime) {
     const key = getTransKey(r);
     const isChecked = selectedTransKeys.has(key) ? 'checked' : '';
     const displayAltQty = getCleanAltQty(r.name, r.spec, r.altQty, r.qty);
 
     if (currentTransType === 'NHAP') {
-        if (dateMode === 'all') {
+        if (isDerivedAllTime) {
             return `<tr>
-                <td class="text-center align-middle"><input class="form-check-input border-secondary shadow-sm trans-checkbox" type="checkbox" style="width:1.2rem; height:1.2rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
-                <td class="text-center align-middle"><span class="badge bg-secondary">${escapeHtml(r.code)}</span></td>
-                <td class="fw-bold text-primary align-middle text-center">${escapeHtml(r.name)}</td>
-                <td class="text-center align-middle"><small class="fw-bold bg-light border p-1 rounded">${escapeHtml(r.spec || 'N/A')}</small></td>
-                <td class="text-center fw-bold text-success fs-6 align-middle">${fmt(r.qty)}</td>
+                <td class="text-center align-middle"><input class="form-check-input trans-checkbox" type="checkbox" style="width:1.15rem; height:1.15rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
+                <td class="text-center align-middle"><span class="os-code-badge">${escapeHtml(r.code)}</span></td>
+                <td class="fw-bold text-sky align-middle">${escapeHtml(r.name)}</td>
+                <td class="text-center align-middle"><span class="os-spec-chip">${escapeHtml(r.spec || 'N/A')}</span></td>
+                <td class="text-end fw-bold text-emerald os-mono align-middle">${fmt(r.qty)}</td>
                 <td class="text-center align-middle">${escapeHtml(r.unit || 'KG')}</td>
-                <td class="text-center fw-bold text-warning fs-6 align-middle">${fmt(displayAltQty)}</td>
+                <td class="text-end fw-bold text-amber os-mono align-middle">${fmt(displayAltQty)}</td>
                 <td class="text-center align-middle">${escapeHtml(r.altUnit || 'Tấm')}</td>
-                <td class="fw-bold text-dark text-center align-middle">${escapeHtml(r.project)}</td>
+                <td class="fw-bold align-middle">${escapeHtml(r.project)}</td>
             </tr>`;
         }
         return `<tr>
-            <td class="text-center align-middle"><input class="form-check-input border-secondary shadow-sm trans-checkbox" type="checkbox" style="width:1.2rem; height:1.2rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
-            <td class="text-center align-middle text-nowrap">${escapeHtml(r.date)}</td>
-            <td class="text-center align-middle"><span class="badge bg-secondary">${escapeHtml(r.code)}</span></td>
-            <td class="fw-bold text-primary align-middle text-center">${escapeHtml(r.name)}</td>
-            <td class="text-center align-middle"><small class="fw-bold bg-light border p-1 rounded">${escapeHtml(r.spec || 'N/A')}</small></td>
-            <td class="text-center fw-bold text-success fs-6 align-middle">${fmt(r.qty)}</td>
+            <td class="text-center align-middle"><input class="form-check-input trans-checkbox" type="checkbox" style="width:1.15rem; height:1.15rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
+            <td class="text-center align-middle text-nowrap os-mono">${escapeHtml(r.date)}</td>
+            <td class="text-center align-middle"><span class="os-code-badge">${escapeHtml(r.code)}</span></td>
+            <td class="fw-bold text-sky align-middle">${escapeHtml(r.name)}</td>
+            <td class="text-center align-middle"><span class="os-spec-chip">${escapeHtml(r.spec || 'N/A')}</span></td>
+            <td class="text-end fw-bold text-emerald os-mono align-middle">${fmt(r.qty)}</td>
             <td class="text-center align-middle">${escapeHtml(r.unit || 'KG')}</td>
-            <td class="text-center fw-bold text-warning fs-6 align-middle">${fmt(displayAltQty)}</td>
+            <td class="text-end fw-bold text-amber os-mono align-middle">${fmt(displayAltQty)}</td>
             <td class="text-center align-middle">${escapeHtml(r.altUnit || 'Tấm')}</td>
-            <td class="fw-bold text-dark text-center align-middle">${escapeHtml(r.project)}</td>
+            <td class="fw-bold align-middle">${escapeHtml(r.project)}</td>
         </tr>`;
     }
     return `<tr>
-        <td class="text-center align-middle"><input class="form-check-input border-secondary shadow-sm trans-checkbox" type="checkbox" style="width:1.2rem; height:1.2rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
-        <td class="text-center align-middle text-nowrap">${escapeHtml(r.date)}</td>
-        <td class="text-center align-middle"><span class="badge bg-secondary">${escapeHtml(r.code)}</span></td>
-        <td class="fw-bold text-primary align-middle text-center">${escapeHtml(r.name)}</td>
-        <td class="text-center align-middle"><small class="fw-bold bg-light border p-1 rounded">${escapeHtml(r.spec || 'N/A')}</small></td>
-        <td class="text-center align-middle fw-bold text-danger" style="font-size: 0.8rem;">${escapeHtml(r.type || '')}</td>
-        <td class="text-center fw-bold text-danger fs-6 align-middle">${fmt(r.qty)}</td>
+        <td class="text-center align-middle"><input class="form-check-input trans-checkbox" type="checkbox" style="width:1.15rem; height:1.15rem; cursor:pointer;" onchange="toggleTransSel(this, '${escapeJsStr(key)}')" value="${escapeHtml(key)}" ${isChecked}></td>
+        <td class="text-center align-middle text-nowrap os-mono">${escapeHtml(r.date)}</td>
+        <td class="text-center align-middle"><span class="os-code-badge">${escapeHtml(r.code)}</span></td>
+        <td class="fw-bold text-sky align-middle">${escapeHtml(r.name)}</td>
+        <td class="text-center align-middle"><span class="os-spec-chip">${escapeHtml(r.spec || 'N/A')}</span></td>
+        <td class="text-center align-middle"><span class="badge-xuat">${escapeHtml(r.type || '')}</span></td>
+        <td class="text-end fw-bold text-rose os-mono align-middle">${fmt(r.qty)}</td>
         <td class="text-center align-middle">${escapeHtml(r.unit || 'KG')}</td>
-        <td class="text-center fw-bold text-warning fs-6 align-middle">${fmt(displayAltQty)}</td>
+        <td class="text-end fw-bold text-amber os-mono align-middle">${fmt(displayAltQty)}</td>
         <td class="text-center align-middle">${escapeHtml(r.altUnit || 'Tấm')}</td>
-        <td class="fw-bold text-dark text-center align-middle">${escapeHtml(r.project)}</td>
+        <td class="fw-bold align-middle">${escapeHtml(r.project)}</td>
     </tr>`;
 }
 
@@ -544,14 +544,15 @@ function filterTransactionData(source = 'OTHER') {
     const tbody = document.getElementById('transTableBody');
     const thead = document.getElementById('transTableHead');
     const dateMode = document.getElementById('dateMode').value;
+    const isDerivedAllTime = (dateMode === 'all' || !hasActiveDateSelection());
     const chkHead = `<th class="text-center" style="width: 40px;"><input class="form-check-input border-secondary shadow-sm" type="checkbox" id="selectAllTrans" onchange="toggleSelectAllTrans(this)" title="Chọn/Bỏ chọn tất cả"></th>`;
 
     if (currentTransType === 'NHAP') {
-        thead.innerHTML = (dateMode === 'all')
-            ? `<tr>${chkHead}<th class="text-center">Mã VT</th><th>Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-center">K.Lượng Nhập</th><th class="text-center">ĐVT</th><th class="text-center">S.Lượng</th><th class="text-center">ĐVT2</th><th class="text-center">Dự Án</th></tr>`
-            : `<tr>${chkHead}<th class="text-center">Ngày</th><th class="text-center">Mã VT</th><th class="text-center">Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-center">K.Lượng Nhập</th><th class="text-center">ĐVT</th><th class="text-center">S.Lượng</th><th class="text-center">ĐVT2</th><th class="text-center">Dự Án</th></tr>`;
+        thead.innerHTML = isDerivedAllTime
+            ? `<tr>${chkHead}<th class="text-center">Mã VT</th><th>Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-end">K.Lượng Nhập</th><th class="text-center">ĐVT</th><th class="text-end">S.Lượng</th><th class="text-center">ĐVT2</th><th>Dự Án</th></tr>`
+            : `<tr>${chkHead}<th class="text-center">Ngày</th><th class="text-center">Mã VT</th><th>Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-end">K.Lượng Nhập</th><th class="text-center">ĐVT</th><th class="text-end">S.Lượng</th><th class="text-center">ĐVT2</th><th>Dự Án</th></tr>`;
     } else {
-        thead.innerHTML = `<tr>${chkHead}<th class="text-center">Ngày</th><th class="text-center">Mã VT</th><th class="text-center">Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-center text-warning">Bộ Phận Nhận (C)</th><th class="text-center">K.Lượng Xuất</th><th class="text-center">ĐVT</th><th class="text-center">S.Lượng</th><th class="text-center">ĐVT2</th><th class="text-center">Dự Án</th></tr>`;
+        thead.innerHTML = `<tr>${chkHead}<th class="text-center">Ngày</th><th class="text-center">Mã VT</th><th>Tên Vật Tư</th><th class="text-center">Quy Cách</th><th class="text-center">Bộ Phận Nhận (C)</th><th class="text-end">K.Lượng Xuất</th><th class="text-center">ĐVT</th><th class="text-end">S.Lượng</th><th class="text-center">ĐVT2</th><th>Dự Án</th></tr>`;
     }
 
     if (currentTransDetailData.length === 0) {
@@ -560,7 +561,7 @@ function filterTransactionData(source = 'OTHER') {
     } else {
         const slice = currentTransDetailData.slice(0, window.APP_CONFIG.PAGE_SIZE);
         transRenderedCount = slice.length;
-        tbody.innerHTML = slice.map(r => renderTransRowHtml(r, dateMode)).join('');
+        tbody.innerHTML = slice.map(r => renderTransRowHtml(r, isDerivedAllTime)).join('');
     }
     updateTransLoadMoreBar();
 
@@ -572,9 +573,10 @@ function filterTransactionData(source = 'OTHER') {
 
 function loadMoreTransRows() {
     const dateMode = document.getElementById('dateMode').value;
+    const isDerivedAllTime = (dateMode === 'all' || !hasActiveDateSelection());
     const next = currentTransDetailData.slice(transRenderedCount, transRenderedCount + window.APP_CONFIG.PAGE_SIZE);
     if (next.length === 0) return;
-    document.getElementById('transTableBody').insertAdjacentHTML('beforeend', next.map(r => renderTransRowHtml(r, dateMode)).join(''));
+    document.getElementById('transTableBody').insertAdjacentHTML('beforeend', next.map(r => renderTransRowHtml(r, isDerivedAllTime)).join(''));
     transRenderedCount += next.length;
     updateTransLoadMoreBar();
 }

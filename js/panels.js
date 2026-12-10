@@ -101,44 +101,51 @@ function showProgressGrid() {
         const isOverAllocated = g.hasOver;
         const isExactlyCompleted = !g.hasMissing;
 
-        let badgeHtml = '';
-        let qtyColor = 'text-danger';
-        let cardBorder = 'border: 1px solid #fcd34d; border-bottom: 5px solid #d97706; box-shadow: var(--shadow-raised);';
-        let headerClass = 'bg-warning text-dark';
-        let dateBadgeColor = 'text-dark';
+        const pct = g.totalQty > 0 ? Math.min(100, Math.round((g.totalProgQty / g.totalQty) * 100)) : (isExactlyCompleted ? 100 : 0);
+        let stateClass = '';
+        let statusPill = `<span class="os-op-status st-pending"><i class="fa-regular fa-clock me-1"></i>Đang cấp · ${pct}%</span>`;
+        let barColor = 'var(--os-amber)';
 
         if (isOverAllocated) {
-            badgeHtml = `<span class="badge bg-danger shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Cấp Dư</span>`;
-            cardBorder = 'border: 1px solid #ef4444; border-bottom: 5px solid #b91c1c; box-shadow: 0 10px 20px rgba(220,53,69,0.2);';
-            headerClass = 'bg-danger text-white';
-            dateBadgeColor = 'text-danger';
+            stateClass = 'state-over';
+            statusPill = `<span class="os-op-status st-over"><i class="fa-solid fa-triangle-exclamation me-1"></i>Cấp Dư</span>`;
+            barColor = 'var(--os-rose)';
         } else if (isExactlyCompleted) {
-            badgeHtml = `<span class="badge bg-success shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-check-double me-1"></i>Hoàn thành</span>`;
-            qtyColor = 'text-success';
-            cardBorder = 'border: 1px dashed #10b981; border-bottom: 3px solid #059669; box-shadow: none; opacity: 0.9;';
+            stateClass = 'state-done';
+            statusPill = `<span class="os-op-status st-done"><i class="fa-solid fa-check-double me-1"></i>Hoàn thành</span>`;
+            barColor = 'var(--os-emerald)';
         }
 
         return `
-        <div class="col-sm-6 col-md-6 col-lg-6 col-xl-4 col-xxl-3 position-relative pt-2">
-            ${badgeHtml}
-            <div class="card h-100 rounded-4 grid-card-25d" style="${cardBorder}" onclick="showProgressDetail('${safeKey}')">
-                <div class="card-header ${headerClass} fw-bold py-2 px-3 d-flex justify-content-between align-items-center gap-2 border-bottom-0 rounded-top-4">
-                    <span class="text-truncate" style="font-size: 0.92rem;" title="Phiếu: ${escapeHtml(g.colL)}"><i class="fa-solid fa-file-invoice me-1"></i>P: ${escapeHtml(g.colL)}</span>
-                    <span class="badge bg-white ${dateBadgeColor} shadow-sm flex-shrink-0" style="font-size: 0.68rem;"><i class="fa-regular fa-calendar me-1"></i>${escapeHtml(g.date)}</span>
+        <div class="col-sm-6 col-lg-4 col-xxl-3">
+            <div class="os-op-card ${stateClass}" onclick="showProgressDetail('${safeKey}')">
+                <div class="os-op-top">
+                    <div>
+                        <div class="os-op-code" title="Phiếu: ${escapeHtml(g.colL)}"><i class="fa-solid fa-file-lines text-sky me-1"></i>P: ${escapeHtml(g.colL)}</div>
+                        <small class="os-muted"><i class="fa-regular fa-calendar me-1"></i>${escapeHtml(g.date)}</small>
+                    </div>
+                    ${statusPill}
                 </div>
-                <div class="card-body p-3 bg-white d-flex flex-column justify-content-between pt-0">
-                    <div class="mt-3">
-                        <div class="mb-2 text-secondary text-truncate" style="font-size: 0.9rem;"><i class="fa-solid fa-hashtag me-1"></i> Lệnh: <strong class="text-dark">${escapeHtml(g.colM)}</strong></div>
-                        <div class="mb-2 text-secondary text-truncate" style="font-size: 0.9rem;" title="${escapeHtml(g.project)}"><i class="fa-solid fa-building me-1"></i> Dự án: <strong class="text-primary">${escapeHtml(g.project)}</strong></div>
-                        <div class="text-secondary text-truncate mt-3 p-2 rounded border shadow-sm" style="font-size: 0.8rem; background: #f8fafc;">
-                            <i class="fa-solid fa-clock-rotate-left me-1"></i> Cấp gần nhất:
-                            <strong class="${g.lastUpdated ? 'text-success' : 'text-danger'}">${escapeHtml(g.lastUpdated || 'Chưa cấp phát')}</strong>
-                        </div>
+
+                <div class="os-op-meta">
+                    <div class="text-truncate"><i class="fa-solid fa-hashtag me-1"></i>Lệnh: <strong>${escapeHtml(g.colM)}</strong></div>
+                    <div class="text-truncate" title="${escapeHtml(g.project)}"><i class="fa-regular fa-building me-1"></i>Dự án: <strong class="os-op-proj">${escapeHtml(g.project || '-')}</strong></div>
+                    <div class="text-truncate"><i class="fa-solid fa-clock-rotate-left me-1"></i>Cấp gần nhất: <strong class="${g.lastUpdated ? 'text-emerald' : 'text-rose'}">${escapeHtml(g.lastUpdated || 'Chưa cấp phát')}</strong></div>
+                </div>
+
+                <div class="os-op-progress-wrap">
+                    <div class="os-op-progress-lbls">
+                        <span>Đã cấp: ${fmt(g.totalProgQty)}</span>
+                        <span>YC: ${fmt(g.totalQty)}</span>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
-                        <span class="badge bg-secondary">${g.count} Mã VT</span>
-                        <span class="${qtyColor} fw-bold fs-6">Tổng SL: ${fmt(g.totalQty)}</span>
+                    <div class="os-op-progress-bar">
+                        <div class="os-op-progress-fill" style="width:${pct}%; background:${barColor};"></div>
                     </div>
+                </div>
+
+                <div class="os-op-foot">
+                    <span class="os-op-sku-pill">${g.count} Mã VT</span>
+                    <span class="fw-bold text-sky small">Chi tiết <i class="fa-solid fa-arrow-right ms-1"></i></span>
                 </div>
             </div>
         </div>`;
@@ -514,7 +521,7 @@ function openAllocationModal(uniqueKey, code, requiredQty) {
         </tr>`;
     });
 
-    html += `<tr class="align-middle" style="background-color: #f0fdf4;">
+    html += `<tr class="align-middle" style="background-color: rgba(16, 185, 129, 0.08);">
         <td class="px-2">
             <div class="input-group input-group-sm shadow-sm">
                 <span class="input-group-text bg-primary text-white"><i class="fa-solid fa-plus"></i></span>
@@ -838,21 +845,25 @@ function showZ93Grid() {
 
     gridView.innerHTML = groupKeys.map(k => {
         const p = projects[k];
-        return `<div class="col-sm-6 col-md-4 col-lg-3 position-relative pt-2">
-            <div class="card h-100 rounded-4 shadow-sm grid-card-25d" style="border: 1px solid #cbd5e1; border-bottom: 5px solid #6b46c1; box-shadow: var(--shadow-raised);" onclick="goToZ93Detail('${escapeJsStr(k)}')">
-                <div class="card-header bg-white text-dark fw-bold py-3 px-3 border-bottom-0 d-flex align-items-center rounded-top-4">
-                    <i class="fa-solid fa-building text-primary fs-4 me-2"></i>
-                    <span class="text-truncate text-wrap" style="line-height: 1.2; font-size: 0.95rem;" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+        return `<div class="col-sm-6 col-lg-4 col-xxl-3">
+            <div class="os-op-card" onclick="goToZ93Detail('${escapeJsStr(k)}')">
+                <div class="os-op-top">
+                    <div class="os-op-code" title="${escapeHtml(p.name)}"><i class="fa-solid fa-building text-violet me-2"></i>${escapeHtml(p.name)}</div>
+                    <span class="os-op-status st-violet">Z93</span>
                 </div>
-                <div class="card-body p-3 bg-white d-flex flex-column gap-2 pt-0">
-                    <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded-3 border shadow-sm mt-3">
-                        <span class="text-secondary small fw-bold"><i class="fa-solid fa-arrow-up-right-from-square text-danger me-1"></i>Chuyển tồn</span>
-                        <span class="fw-bold text-danger fs-6">${fmt(p.exportQty)} kg</span>
+                <div class="d-flex flex-column gap-2">
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background:rgba(244,63,94,0.08); border:1px solid rgba(244,63,94,0.22);">
+                        <span class="small fw-bold os-muted"><i class="fa-solid fa-arrow-up-right-from-square text-rose me-1"></i>Chuyển sang DA khác</span>
+                        <span class="fw-bold text-rose os-mono">${fmt(p.exportQty)} KG</span>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded-3 border shadow-sm">
-                        <span class="text-secondary small fw-bold"><i class="fa-solid fa-arrow-right-to-bracket text-success me-1"></i>Nhận về</span>
-                        <span class="fw-bold text-success fs-6">${fmt(p.importQty)} kg</span>
+                    <div class="d-flex justify-content-between align-items-center p-2 rounded-3" style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22);">
+                        <span class="small fw-bold os-muted"><i class="fa-solid fa-arrow-right-to-bracket text-emerald me-1"></i>Nhận từ DA khác</span>
+                        <span class="fw-bold text-emerald os-mono">${fmt(p.importQty)} KG</span>
                     </div>
+                </div>
+                <div class="os-op-foot">
+                    <span class="os-muted small">Đối soát hai chiều</span>
+                    <span class="fw-bold text-violet small">Xem sổ cái <i class="fa-solid fa-arrow-right ms-1"></i></span>
                 </div>
             </div>
         </div>`;
@@ -965,38 +976,52 @@ function showIncomingGrid() {
         const isCompleted = g.totalRcvQty >= g.totalQty && g.totalQty > 0;
         if (chkPending && isCompleted) return;
 
-        let badgeHtml = '';
-        let cardBorder = 'border: 1px solid #cbd5e1; border-bottom: 5px solid #10b981; box-shadow: var(--shadow-raised);';
-        if (g.totalRcvQty > g.totalQty && g.totalQty > 0) {
-            badgeHtml = `<span class="badge bg-danger shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Dư Hàng</span>`;
-            cardBorder = 'border: 1px solid #ef4444; border-bottom: 5px solid #b91c1c;';
+        const isOver = g.totalRcvQty > g.totalQty && g.totalQty > 0;
+        const pct = g.totalQty > 0 ? Math.min(100, Math.round((g.totalRcvQty / g.totalQty) * 100)) : 0;
+
+        let stateClass = '';
+        let statusPill = `<span class="os-op-status st-pending">Chờ về · ${pct}%</span>`;
+        let barColor = 'var(--os-sky)';
+        if (isOver) {
+            stateClass = 'state-over';
+            statusPill = `<span class="os-op-status st-over"><i class="fa-solid fa-triangle-exclamation me-1"></i>Dư Hàng</span>`;
+            barColor = 'var(--os-rose)';
         } else if (isCompleted) {
-            badgeHtml = `<span class="badge bg-success shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-check-double me-1"></i>Đã Đủ Hàng</span>`;
-            cardBorder = 'border: 1px dashed #94a3b8; border-bottom: 3px solid #cbd5e1; opacity: 0.85;';
+            stateClass = 'state-done';
+            statusPill = `<span class="os-op-status st-done"><i class="fa-solid fa-check-double me-1"></i>Đủ Hàng</span>`;
+            barColor = 'var(--os-emerald)';
         }
 
-        htmlParts.push(`<div class="col-sm-6 col-md-6 col-lg-6 col-xl-4 col-xxl-3 position-relative pt-2">
-            ${badgeHtml}
-            <div class="card h-100 rounded-4 shadow-sm bg-white grid-card-25d" style="${cardBorder}" onclick="showIncomingDetail('${escapeJsStr(k)}')">
-                <div class="card-header fw-bold py-2 px-3 d-flex justify-content-between align-items-center gap-2 border-bottom-0 rounded-top-4 bg-white">
-                    <span class="text-truncate" style="font-size: 0.92rem;" title="PO: ${escapeHtml(g.po)}"><i class="fa-solid fa-file-invoice me-1 text-success"></i>${escapeHtml(g.po)}</span>
-                    <span class="badge bg-white text-dark border shadow-sm flex-shrink-0" style="font-size: 0.68rem;"><i class="fa-regular fa-calendar me-1"></i>${escapeHtml(g.date)}</span>
-                </div>
-                <div class="card-body p-3 d-flex flex-column justify-content-between pt-0">
-                    <div class="mb-3 text-secondary text-truncate mt-2" style="font-size: 0.9rem;" title="${escapeHtml(g.project)}"><i class="fa-solid fa-building me-1"></i> Dự án: <strong class="text-primary">${escapeHtml(g.project)}</strong></div>
+        htmlParts.push(`<div class="col-sm-6 col-lg-4 col-xxl-3">
+            <div class="os-op-card ${stateClass}" onclick="showIncomingDetail('${escapeJsStr(k)}')">
+                <div class="os-op-top">
                     <div>
-                        <div class="bg-white p-3 rounded-3 border shadow-sm">
-                            <div class="d-flex justify-content-between align-items-center"><span class="text-secondary small fw-bold">Yêu cầu:</span><span class="text-dark fw-bold fs-6">${fmt(g.totalQty)}</span></div>
-                            <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top"><span class="text-secondary small fw-bold">Đã về:</span><span class="text-success fw-bold fs-6">${fmt(g.totalRcvQty)}</span></div>
-                        </div>
-                        <div class="mt-3 text-end"><span class="badge bg-secondary">${g.count} Mã VT</span></div>
+                        <div class="os-op-code" title="PO: ${escapeHtml(g.po)}"><i class="fa-solid fa-truck-fast text-emerald me-1"></i>${escapeHtml(g.po)}</div>
+                        <small class="os-muted"><i class="fa-regular fa-calendar me-1"></i>${escapeHtml(g.date)}</small>
                     </div>
+                    ${statusPill}
+                </div>
+                <div class="os-op-meta">
+                    <div class="text-truncate" title="${escapeHtml(g.project)}"><i class="fa-regular fa-building me-1"></i>Dự án: <strong class="os-op-proj">${escapeHtml(g.project || '-')}</strong></div>
+                </div>
+                <div class="os-op-progress-wrap">
+                    <div class="os-op-progress-lbls">
+                        <span>Đã về: <strong class="text-emerald">${fmt(g.totalRcvQty)}</strong></span>
+                        <span>YC: ${fmt(g.totalQty)}</span>
+                    </div>
+                    <div class="os-op-progress-bar">
+                        <div class="os-op-progress-fill" style="width:${pct}%; background:${barColor};"></div>
+                    </div>
+                </div>
+                <div class="os-op-foot">
+                    <span class="os-op-sku-pill">${g.count} Mã VT</span>
+                    <span class="fw-bold text-emerald small">Cập nhật <i class="fa-solid fa-arrow-right ms-1"></i></span>
                 </div>
             </div>
         </div>`);
     });
 
-    document.getElementById('incomingGridView').innerHTML = htmlParts.join('') || '<div class="col-12 text-center py-5 text-muted"><i class="fa-solid fa-box-open fs-3 d-block mb-2"></i>Không có kế hoạch hàng về nào phù hợp bộ lọc.</div>';
+    document.getElementById('incomingGridView').innerHTML = htmlParts.join('') || '<div class="col-12 text-center py-5 os-muted"><i class="fa-solid fa-box-open fs-3 d-block mb-2"></i>Không có PO nào chưa đủ hàng trong bộ lọc này.<div class="mt-2"><button type="button" class="os-btn os-btn-ghost os-btn-sm" onclick="document.getElementById(\'chkIncPending\').checked=false; document.getElementById(\'chkIncAll\').checked=true; showIncomingGrid();">Xem tất cả PO</button></div></div>';
 }
 
 function showIncomingDetail(poKey) {
@@ -1132,28 +1157,40 @@ function showTransferGrid() {
         const isCompleted = g.totalRcvQty >= g.totalQty && g.totalQty > 0;
         if (showOnlyCompleted && !isCompleted) return;
 
-        let badgeHtml = '';
-        let cardBorder = 'border: 1px solid #cbd5e1; border-bottom: 5px solid #d97706; box-shadow: var(--shadow-raised);';
-        if (g.totalRcvQty > g.totalQty && g.totalQty > 0) {
-            badgeHtml = `<span class="badge bg-danger shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Dư Hàng</span>`;
-            cardBorder = 'border: 1px solid #ef4444; border-bottom: 5px solid #b91c1c;';
+        const isOver = g.totalRcvQty > g.totalQty && g.totalQty > 0;
+        const pct = g.totalQty > 0 ? Math.min(100, Math.round((g.totalRcvQty / g.totalQty) * 100)) : 0;
+
+        let stateClass = '';
+        let statusPill = `<span class="os-op-status st-pending">Đang chuyển · ${pct}%</span>`;
+        let barColor = 'var(--os-amber)';
+        if (isOver) {
+            stateClass = 'state-over';
+            statusPill = `<span class="os-op-status st-over"><i class="fa-solid fa-triangle-exclamation me-1"></i>Dư Hàng</span>`;
+            barColor = 'var(--os-rose)';
         } else if (isCompleted) {
-            badgeHtml = `<span class="badge bg-success shadow position-absolute" style="top: -12px; right: -4px; font-size: 0.75rem; border: 2px solid white; z-index: 10;"><i class="fa-solid fa-check-double me-1"></i>Đã Đủ Hàng</span>`;
-            cardBorder = 'border: 1px dashed #94a3b8; border-bottom: 3px solid #cbd5e1; opacity: 0.85;';
+            stateClass = 'state-done';
+            statusPill = `<span class="os-op-status st-done"><i class="fa-solid fa-check-double me-1"></i>Đủ Hàng</span>`;
+            barColor = 'var(--os-emerald)';
         }
 
-        htmlParts.push(`<div class="col-sm-6 col-md-4 col-lg-3 position-relative pt-2">
-            ${badgeHtml}
-            <div class="card h-100 rounded-4 shadow-sm grid-card-25d" style="${cardBorder}" onclick="showTransferDetail('${escapeJsStr(k)}')">
-                <div class="card-header bg-white fw-bold py-3 px-3 d-flex justify-content-between align-items-center border-bottom-0 rounded-top-4">
-                    <span class="text-truncate text-wrap" style="line-height: 1.2; font-size: 0.95rem;" title="Dự án: ${escapeHtml(g.project)}"><i class="fa-solid fa-building me-2 text-warning"></i> ${escapeHtml(g.project)}</span>
+        htmlParts.push(`<div class="col-sm-6 col-lg-4 col-xxl-3">
+            <div class="os-op-card ${stateClass}" onclick="showTransferDetail('${escapeJsStr(k)}')">
+                <div class="os-op-top">
+                    <div class="os-op-code" title="Dự án: ${escapeHtml(g.project)}"><i class="fa-solid fa-arrow-right-arrow-left text-amber me-1"></i>${escapeHtml(g.project)}</div>
+                    ${statusPill}
                 </div>
-                <div class="card-body p-3 bg-white d-flex flex-column justify-content-between pt-0">
-                    <div class="bg-white p-3 rounded-3 border shadow-sm mt-3">
-                        <div class="d-flex justify-content-between align-items-center"><span class="text-secondary small fw-bold">Yêu cầu (Tồn Block):</span><span class="text-danger fw-bold fs-6">${fmt(g.totalQty)}</span></div>
-                        <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top"><span class="text-secondary small fw-bold">Đã về:</span><span class="text-success fw-bold fs-6">${fmt(g.totalRcvQty)}</span></div>
+                <div class="os-op-progress-wrap">
+                    <div class="os-op-progress-lbls">
+                        <span>Đã về: <strong class="text-emerald">${fmt(g.totalRcvQty)}</strong></span>
+                        <span>Block: <strong class="text-amber">${fmt(g.totalQty)}</strong></span>
                     </div>
-                    <div class="mt-3 text-end"><span class="badge bg-secondary">${g.count} Mã VT</span></div>
+                    <div class="os-op-progress-bar">
+                        <div class="os-op-progress-fill" style="width:${pct}%; background:${barColor};"></div>
+                    </div>
+                </div>
+                <div class="os-op-foot">
+                    <span class="os-op-sku-pill">${g.count} Mã VT</span>
+                    <span class="fw-bold text-amber small">Cập nhật <i class="fa-solid fa-arrow-right ms-1"></i></span>
                 </div>
             </div>
         </div>`);
