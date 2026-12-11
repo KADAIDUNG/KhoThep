@@ -368,21 +368,19 @@ window.Warehouse3D = (function () {
         baseSkirt.position.y = plinthH + 0.36;
         wh.add(baseSkirt);
 
-        // 3. Hệ cột kết cấu & dầm viền màu ĐỎ (5 bước cột dọc 2 bên + cột mặt đầu hồi)
-        const colSteps = 4;
-        for (let i = 0; i <= colSteps; i++) {
-            const cz = -D / 2 + (i / colSteps) * D;
+        // 3. Hệ cột góc & dầm viền màu ĐỎ #BB0000 (chỉ đặt cột tại 4 góc để không chắn cửa cuốn và biển NHÀ KHO)
+        [-D / 2, D / 2].forEach(cz => {
             [-W / 2 - 0.05, W / 2 + 0.05].forEach(cx => {
                 const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH + 0.06, 0.24), redTrimMat);
                 col.position.set(cx, plinthH + wallH / 2, cz);
                 col.castShadow = true;
                 wh.add(col);
             });
-            // Dầm ngang đầu cột màu đỏ đỡ mái ngang
+            // Dầm ngang đầu hồi màu đỏ đỡ mái ngang
             const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.26, 0.18, 0.20), redTrimMat);
             roofBeam.position.set(0, plinthH + wallH - 0.06, cz);
             wh.add(roofBeam);
-        }
+        });
 
         // Đà giằng đỉnh cột màu đỏ chạy dọc 2 mép mái
         [-W / 2 - 0.05, W / 2 + 0.05].forEach(cx => {
@@ -478,7 +476,7 @@ window.Warehouse3D = (function () {
         wh.add(frontCanopy);
 
         // 7. Biển tên "NHÀ KHO" gắn gọn trên trán tường phẳng mặt tiền (+Z) và mặt đường trục (+X)
-        const bannerTex = makeWarehouseBannerTexture('NHÀ KHO', 'DDC SHIPYARD · VT02');
+        const bannerTex = makeWarehouseBannerTexture('NHÀ KHO', 'DDC SHIPYARD');
         const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
 
         const frontSign = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.74, 0.08), bannerMat);
@@ -578,19 +576,33 @@ window.Warehouse3D = (function () {
         return tex;
     }
 
+    const DDC_RED_LOGO_URI = "data:image/png;base64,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";
+
     function makeSignboardTexture(line1, line2) {
         const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 384;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#f5f5f4'; ctx.fillRect(0, 0, 1024, 384);
-        ctx.fillStyle = '#991b1b'; ctx.fillRect(0, 304, 1024, 80);
-        ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 16; ctx.strokeRect(8, 8, 1008, 368);
-        ctx.fillStyle = '#991b1b'; ctx.font = 'bold 68px Segoe UI, Arial, sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(line1, 512, 130);
-        ctx.fillStyle = '#7f1d1d'; ctx.font = 'bold 62px Segoe UI, Arial, sans-serif';
-        ctx.fillText(line2, 512, 232);
+        const drawBase = () => {
+            ctx.fillStyle = '#f5f5f4'; ctx.fillRect(0, 0, 1024, 384);
+            ctx.fillStyle = '#991b1b'; ctx.fillRect(0, 304, 1024, 80);
+            ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 16; ctx.strokeRect(8, 8, 1008, 368);
+            ctx.fillStyle = '#991b1b'; ctx.font = 'bold 64px Segoe UI, Arial, sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(line1, 560, 134);
+            ctx.fillStyle = '#7f1d1d'; ctx.font = 'bold 58px Segoe UI, Arial, sans-serif';
+            ctx.fillText(line2, 560, 234);
+        };
+        drawBase();
+
         const tex = new THREE.CanvasTexture(canvas);
         tex.anisotropy = 8;
         tex.encoding = THREE.sRGBEncoding;
+
+        const logoImg = new Image();
+        logoImg.onload = () => {
+            // Vẽ logo DDC đỏ góc trái trên đúng tỷ lệ gốc (157×110)
+            ctx.drawImage(logoImg, 36, 28, 134, 94);
+            tex.needsUpdate = true;
+        };
+        logoImg.src = DDC_RED_LOGO_URI;
         return tex;
     }
 
@@ -615,8 +627,9 @@ window.Warehouse3D = (function () {
             ctx.fillRect(Math.random() * 1024, Math.random() * 128, 12 + Math.random() * 24, 3);
         }
         ctx.fillStyle = '#7c2d12'; ctx.fillRect(0, 0, 1024, 10); ctx.fillRect(0, 118, 1024, 10);
-        ctx.fillStyle = '#3b1106'; ctx.font = 'bold 42px Segoe UI, Arial, sans-serif';
+        ctx.font = 'bold 44px Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#172554';
         ctx.fillText(text, 512, 66);
         const tex = new THREE.CanvasTexture(canvas); tex.encoding = THREE.sRGBEncoding;
         return tex;
@@ -641,7 +654,7 @@ window.Warehouse3D = (function () {
         const hazardMat = new THREE.MeshStandardMaterial({ map: T.hazard, roughness: 0.52 });
         const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
         const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.2 });
-        const beamSideMat = new THREE.MeshStandardMaterial({ map: makeCraneBeamTexture(labelText), metalness: 0.45, roughness: 0.44 });
+        const beamSideMat = new THREE.MeshStandardMaterial({ map: makeCraneBeamTexture(labelText), metalness: 0.22, roughness: 0.72 });
 
         // Hàm dựng thanh kết cấu nối chính xác 2 điểm 3D (dùng cho chân chữ A & giằng chéo chữ X)
         function addStrut(parent, p1, p2, thicknessX, thicknessZ, mat) {
@@ -1296,12 +1309,15 @@ window.Warehouse3D = (function () {
         // Dựng Nhà Kho 3D tại khoảng trống 4 ô đầu bãi bên trái (vị trí cũ của B-1, B-2, B2-1, B2-2 sau khi dồn lên)
         scene.add(buildFrontWarehouse());
 
-        // Biển hiệu đầu bãi bên trái (đặt phía trước sân Nhà Kho)
+        // Biển hiệu đầu bãi bên trái (chỉ in nội dung 1 mặt trước +Z, 4 cạnh viền đỏ và mặt sau tôn thép trơn)
         const signZ = floorD / 2 + 2.8;
         const signX = (COL_X[0] + COL_X[1]) / 2;
+        const signFrontMat = new THREE.MeshStandardMaterial({ map: makeSignboardTexture('TẬP ĐOÀN ĐẠI DŨNG', 'BÃI THÉP DDC SHIPYARD'), roughness: 0.35 });
+        const signEdgeMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.42, metalness: 0.25 });
+        const signBackMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.52, metalness: 0.55 });
         const signBoard = new THREE.Mesh(
             new THREE.BoxGeometry(5.6, 2.15, 0.24),
-            new THREE.MeshStandardMaterial({ map: makeSignboardTexture('TẬP ĐOÀN ĐẠI DŨNG', 'BÃI THÉP DDC SHIPYARD'), roughness: 0.35 })
+            [signEdgeMat, signEdgeMat, signEdgeMat, signEdgeMat, signFrontMat, signBackMat]
         );
         signBoard.position.set(signX, 1.28, signZ); signBoard.castShadow = true; scene.add(signBoard);
     }
