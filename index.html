@@ -160,14 +160,14 @@
 
     <!-- Right Utility Capsule -->
     <div class="os-header-right">
-      <!-- Live Google Sheet Connection Pill -->
-      <button type="button" class="os-conn-btn" onclick="openApiConfigModal()" title="Cấu hình kết nối Google Sheets Live API">
+      <!-- Live Google Sheet Connection Pill (Read-only status, hidden API config) -->
+      <div class="os-conn-btn" style="cursor:default;pointer-events:none;" title="Trạng thái kết nối dữ liệu">
         <span id="connStatusDot" class="status-dot snapshot"></span>
         <span class="os-conn-info">
           <strong id="connStatusText">Snapshot</strong>
-          <small id="connStatusSub">Cấu hình API</small>
+          <small id="connStatusSub">Đang kết nối</small>
         </span>
-      </button>
+      </div>
 
       <!-- Quick Inventory Search Button -->
       <button type="button" class="os-util-btn os-hide-sm" onclick="openInventoryModal()" title="Tra cứu Tồn Kho chi tiết">
@@ -1263,7 +1263,7 @@
       <button type="button" class="os-msheet-btn" onclick="openPasswordModal('unlock_over'); closeMobileMoreSheet();">
         <i class="fa-solid fa-triangle-exclamation text-rose"></i><span>Lệnh Cấp Dư</span>
       </button>
-      <button type="button" class="os-msheet-btn" onclick="openApiConfigModal(); closeMobileMoreSheet();">
+      <button type="button" class="os-msheet-btn d-none" onclick="openApiConfigModal(); closeMobileMoreSheet();">
         <i class="fa-solid fa-cloud-bolt text-emerald"></i><span>Kết Nối Sheet API</span>
       </button>
       <a class="os-msheet-btn text-decoration-none" href="https://script.google.com/macros/s/AKfycbx_oCGxTvLjw49LXKXtyR8mXijdgH-w3T-_HHIiIb8m1K3sJfJW_x8mJRfoTw4nVbuD/exec" target="_blank" rel="noopener">
@@ -1324,7 +1324,7 @@
   <script src="js/charts.js?v=20261211_v17"></script>
   <script src="js/tables.js?v=20261211_v17"></script>
   <script src="js/panels.js?v=20261211_v17"></script>
-  <script src="js/warehouse3d.js?v=20261211_v17"></script>
+  <script src="js/warehouse3d.js?v=20261211_v18"></script>
   <script src="js/reports.js?v=20261211_v17"></script>
   <script src="js/app.js?v=20261211_v17"></script>
 </body>
