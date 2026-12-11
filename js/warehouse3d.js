@@ -33,6 +33,7 @@ window.Warehouse3D = (function () {
     let activeHighlightedStt = null;
     let searchSliceGroup = null;
     let searchSliceMat = null;
+    let searchArrowRefs = [];
     let selected3dThick = new Set();
     let filterMatchedBayIds = new Set();
     let filterMatchedRangesByBay = new Map();
@@ -196,14 +197,16 @@ window.Warehouse3D = (function () {
         return { map, bump };
     }
 
-    function makeCorrugatedRoofMaps(hexColor) {
+    function makeCorrugatedRoofMaps(hexColor, isWhitePaint = false) {
         const c = document.createElement('canvas'); c.width = 256; c.height = 256;
         const b = document.createElement('canvas'); b.width = 256; b.height = 256;
         const ctx = c.getContext('2d'), bctx = b.getContext('2d');
         ctx.fillStyle = hexColor; ctx.fillRect(0, 0, 256, 256);
         for (let x = 0; x < 256; x += 8) {
-            ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(x, 0, 3, 256);
-            ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x + 3, 0, 2, 256);
+            ctx.fillStyle = isWhitePaint ? 'rgba(100,116,139,0.11)' : 'rgba(0,0,0,0.22)';
+            ctx.fillRect(x, 0, 3, 256);
+            ctx.fillStyle = isWhitePaint ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.12)';
+            ctx.fillRect(x + 3, 0, 2, 256);
             bctx.fillStyle = '#303030'; bctx.fillRect(x, 0, 4, 256);
             bctx.fillStyle = '#e0e0e0'; bctx.fillRect(x + 4, 0, 4, 256);
         }
@@ -298,7 +301,7 @@ window.Warehouse3D = (function () {
         const g = ctx.createLinearGradient(0, 0, 1024, 0);
         g.addColorStop(0, '#1e293b'); g.addColorStop(0.5, '#334155'); g.addColorStop(1, '#1e293b');
         ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 256);
-        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, 1004, 236);
+        ctx.strokeStyle = '#bb0000'; ctx.lineWidth = 12; ctx.strokeRect(10, 10, 1004, 236);
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 88px Segoe UI, Arial, sans-serif';
         ctx.textAlign = 'center';
@@ -322,21 +325,27 @@ window.Warehouse3D = (function () {
         const wallH = 4.30;
 
         const concMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, metalness: 0.08 });
-        // Toàn bộ vách, mái ngang & chi tiết nhà kho màu thép kim loại mạ kẽm
+        // Vách nhà kho màu thép kim loại mạ kẽm
         const steelWallMat = new THREE.MeshStandardMaterial({
             map: T.whWall.map, bumpMap: T.whWall.bump, bumpScale: 0.055,
             color: 0x9aa8b8, roughness: 0.36, metalness: 0.68
         });
-        const steelRoofMat = new THREE.MeshStandardMaterial({
-            map: T.whRoof.map, bumpMap: T.whRoof.bump, bumpScale: 0.07,
-            color: 0x8a99aa, roughness: 0.34, metalness: 0.74
+        // Mái ngang tôn sơn tĩnh điện màu TRẮNG sáng
+        const whiteRoofMat = new THREE.MeshStandardMaterial({
+            map: T.whRoof.map, bumpMap: T.whRoof.bump, bumpScale: 0.045,
+            color: 0xffffff, emissive: 0xf8fafc, emissiveIntensity: 0.08,
+            roughness: 0.30, metalness: 0.12
+        });
+        const whiteRibMat = new THREE.MeshStandardMaterial({
+            color: 0xe2e8f0, roughness: 0.34, metalness: 0.15
         });
         const darkSteelMat = new THREE.MeshStandardMaterial({
             color: 0x526071, roughness: 0.38, metalness: 0.76
         });
-        // Hệ cột kết cấu sơn màu trắng nổi bật trên nền tôn màu thép
-        const whiteColMat = new THREE.MeshStandardMaterial({
-            color: 0xf8fafc, roughness: 0.32, metalness: 0.14
+        // Toàn bộ hệ cột, đà giằng, khung cửa & diềm viền mái sơn màu ĐỎ #700909
+        const redTrimMat = new THREE.MeshStandardMaterial({
+            color: 0x700909, emissive: 0x440000, emissiveIntensity: 0.14,
+            roughness: 0.34, metalness: 0.22
         });
         const shutterMat = new THREE.MeshStandardMaterial({ map: T.shutter, roughness: 0.36, metalness: 0.72 });
         const hazardMat = new THREE.MeshStandardMaterial({ map: T.hazard, roughness: 0.5 });
@@ -348,7 +357,7 @@ window.Warehouse3D = (function () {
         plinth.castShadow = true;
         wh.add(plinth);
 
-        // 2. Thân nhà kho tôn sóng màu thép toàn bộ + chân tường thép sẫm
+        // 2. Thân nhà kho tôn sóng màu thép + chân tường thép sẫm
         const mainBody = new THREE.Mesh(new THREE.BoxGeometry(W, wallH, D), steelWallMat);
         mainBody.position.y = plinthH + wallH / 2;
         mainBody.castShadow = true;
@@ -359,76 +368,76 @@ window.Warehouse3D = (function () {
         baseSkirt.position.y = plinthH + 0.36;
         wh.add(baseSkirt);
 
-        // 3. Hệ cột kết cấu màu trắng (5 bước cột dọc 2 bên + cột mặt đầu hồi)
+        // 3. Hệ cột kết cấu & dầm viền màu ĐỎ (5 bước cột dọc 2 bên + cột mặt đầu hồi)
         const colSteps = 4;
         for (let i = 0; i <= colSteps; i++) {
             const cz = -D / 2 + (i / colSteps) * D;
             [-W / 2 - 0.05, W / 2 + 0.05].forEach(cx => {
-                const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH + 0.06, 0.24), whiteColMat);
+                const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH + 0.06, 0.24), redTrimMat);
                 col.position.set(cx, plinthH + wallH / 2, cz);
                 col.castShadow = true;
                 wh.add(col);
             });
-            // Dầm ngang đầu cột màu trắng đỡ mái ngang
-            const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.26, 0.18, 0.20), whiteColMat);
+            // Dầm ngang đầu cột màu đỏ đỡ mái ngang
+            const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.26, 0.18, 0.20), redTrimMat);
             roofBeam.position.set(0, plinthH + wallH - 0.06, cz);
             wh.add(roofBeam);
         }
 
-        // Đà giằng đỉnh cột màu trắng chạy dọc 2 mép mái
+        // Đà giằng đỉnh cột màu đỏ chạy dọc 2 mép mái
         [-W / 2 - 0.05, W / 2 + 0.05].forEach(cx => {
-            const topGirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, D + 0.12), whiteColMat);
+            const topGirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, D + 0.12), redTrimMat);
             topGirt.position.set(cx, plinthH + wallH - 0.06, 0);
             wh.add(topGirt);
         });
 
-        // 4. Mái ngang phẳng (Flat Horizontal Steel Roof) màu thép + diềm bo viền mái thép
+        // 4. Mái ngang phẳng màu TRẮNG + gờ diềm bo viền mái màu ĐỎ
         const overhangX = 0.28;
         const overhangZ = 0.34;
         const flatRoof = new THREE.Mesh(
             new THREE.BoxGeometry(W + overhangX * 2, 0.18, D + overhangZ * 2),
-            steelRoofMat
+            whiteRoofMat
         );
         flatRoof.position.set(0, plinthH + wallH + 0.09, 0);
         flatRoof.castShadow = true;
         flatRoof.receiveShadow = true;
         wh.add(flatRoof);
 
-        // Gờ bo diềm mái ngang màu thép đậm sắc nét quanh 4 cạnh mái
+        // Gờ bo diềm mái ngang màu ĐỎ sắc nét quanh 4 cạnh mái trắng
         const fasciaH = 0.24;
         const roofW = W + overhangX * 2;
         const roofD = D + overhangZ * 2;
         [-roofW / 2 - 0.03, roofW / 2 + 0.03].forEach(fx => {
-            const edgeX = new THREE.Mesh(new THREE.BoxGeometry(0.06, fasciaH, roofD + 0.08), darkSteelMat);
+            const edgeX = new THREE.Mesh(new THREE.BoxGeometry(0.06, fasciaH, roofD + 0.08), redTrimMat);
             edgeX.position.set(fx, plinthH + wallH + 0.11, 0);
             wh.add(edgeX);
         });
         [-roofD / 2 - 0.03, roofD / 2 + 0.03].forEach(fz => {
-            const edgeZ = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, fasciaH, 0.06), darkSteelMat);
+            const edgeZ = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, fasciaH, 0.06), redTrimMat);
             edgeZ.position.set(0, plinthH + wallH + 0.11, fz);
             wh.add(edgeZ);
         });
 
-        // Xà gồ / gân tăng cứng ngang trên mặt mái thép phẳng
+        // Xà gồ / gân sóng nổi màu trắng sáng trên mặt mái phẳng
         for (let i = 0; i <= 8; i++) {
             const rz = -D / 2 + (i / 8) * D;
-            const rib = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.12, 0.06, 0.12), darkSteelMat);
-            rib.position.set(0, plinthH + wallH + 0.21, rz);
+            const rib = new THREE.Mesh(new THREE.BoxGeometry(roofW - 0.12, 0.05, 0.11), whiteRibMat);
+            rib.position.set(0, plinthH + wallH + 0.205, rz);
             wh.add(rib);
         }
 
-        // 5. 2 Cửa cuốn thép hướng ra đường trục giữa 4m (+X) + khung cột trắng + mái che thép ngang + ram dốc
+        // 5. 2 Cửa cuốn thép hướng ra đường trục giữa 4m (+X) + khung viền đỏ + mái che trắng + ram dốc
         [-D * 0.25, D * 0.25].forEach(dz => {
             const doorW = 3.6, doorH = 3.05;
             const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, doorW), shutterMat);
             door.position.set(W / 2 + 0.03, plinthH + doorH / 2, dz);
             wh.add(door);
 
-            const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, doorW + 0.34), whiteColMat);
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, doorW + 0.34), redTrimMat);
             topBar.position.set(W / 2 + 0.05, plinthH + doorH + 0.08, dz);
             wh.add(topBar);
             [-doorW / 2 - 0.09, doorW / 2 + 0.09].forEach(oz => {
-                const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH + 0.16, 0.18), whiteColMat);
+                const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH + 0.16, 0.18), redTrimMat);
                 jamb.position.set(W / 2 + 0.05, plinthH + (doorH + 0.16) / 2, dz + oz);
                 wh.add(jamb);
 
@@ -438,8 +447,8 @@ window.Warehouse3D = (function () {
                 wh.add(bollard);
             });
 
-            // Mái che mưa ngang bằng tôn thép
-            const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.09, doorW + 0.65), darkSteelMat);
+            // Mái che mưa ngang màu trắng đồng bộ mái chính
+            const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.09, doorW + 0.65), whiteRoofMat);
             canopy.position.set(W / 2 + 0.42, plinthH + doorH + 0.26, dz);
             canopy.castShadow = true;
             wh.add(canopy);
@@ -451,19 +460,19 @@ window.Warehouse3D = (function () {
             wh.add(ramp);
         });
 
-        // 6. Cửa cuốn mặt tiền đầu bãi (+Z) + khung cột trắng + mái che thép ngang
+        // 6. Cửa cuốn mặt tiền đầu bãi (+Z) + khung viền đỏ + mái che trắng
         const fDoorW = 3.0, fDoorH = 2.95;
         const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(fDoorW, fDoorH, 0.08), shutterMat);
         frontDoor.position.set(0, plinthH + fDoorH / 2, D / 2 + 0.03);
         wh.add(frontDoor);
 
-        [-fDoorW / 2 - 0.09, fDoorW / 2 + 0.09].forEach(ox => {
-            const fJamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH + 0.04, 0.18), whiteColMat);
+        [-fDoorW / 2 - 0.09, fDoorW / 2 + 2 * 0.045].forEach(ox => {
+            const fJamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, wallH + 0.04, 0.18), redTrimMat);
             fJamb.position.set(ox, plinthH + wallH / 2, D / 2 + 0.05);
             wh.add(fJamb);
         });
 
-        const frontCanopy = new THREE.Mesh(new THREE.BoxGeometry(fDoorW + 0.75, 0.09, 0.82), darkSteelMat);
+        const frontCanopy = new THREE.Mesh(new THREE.BoxGeometry(fDoorW + 0.75, 0.09, 0.82), whiteRoofMat);
         frontCanopy.position.set(0, plinthH + fDoorH + 0.24, D / 2 + 0.42);
         frontCanopy.castShadow = true;
         wh.add(frontCanopy);
@@ -585,6 +594,15 @@ window.Warehouse3D = (function () {
         return tex;
     }
 
+    const DDC_WHITE_LOGO_URI = "data:image/png;base64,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";
+
+    function makeDdcWhiteLogoTexture() {
+        const tex = new THREE.TextureLoader().load(DDC_WHITE_LOGO_URI);
+        tex.anisotropy = 8;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
     function makeCraneBeamTexture(text) {
         const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 128;
         const ctx = canvas.getContext('2d');
@@ -604,82 +622,412 @@ window.Warehouse3D = (function () {
         return tex;
     }
 
-    // ==================== CẨU TRỤC 30T CHI TIẾT CÔNG NGHIỆP ====================
+    // ==================== CẨU TRỤC CỔNG 30T DẦM ĐÔI SIÊU CHI TIẾT ====================
     function buildGantryCrane(zPos, railLeftX, railRightX, labelText, trolleyPhase) {
         const crane = new THREE.Group();
         crane.position.set(0, 0, zPos);
 
         const span = railRightX - railLeftX;
         const height = 10.6;
-        const orangeMat = new THREE.MeshStandardMaterial({ color: 0xb84617, metalness: 0.55, roughness: 0.42 });
-        const darkMat = new THREE.MeshStandardMaterial({ color: 0x22272e, metalness: 0.8, roughness: 0.35 });
-        const hazardMat = new THREE.MeshStandardMaterial({ map: T.hazard, roughness: 0.55 });
+        const bridgeLen = span + 3.4;
+        const girderZ = 0.82; // 2 dầm chính hộp đôi song song tại z = -0.82 và +0.82
 
-        const beamSide = new THREE.MeshStandardMaterial({ map: makeCraneBeamTexture(labelText), metalness: 0.45, roughness: 0.46 });
-        const mainBeam = new THREE.Mesh(
-            new THREE.BoxGeometry(span + 2.8, 1.48, 1.15),
-            [orangeMat, orangeMat, orangeMat, orangeMat, beamSide, beamSide]
-        );
-        mainBeam.position.set(0, height, 0);
-        mainBeam.castShadow = true;
-        crane.add(mainBeam);
+        const orangeMat = new THREE.MeshStandardMaterial({ color: 0xc24914, metalness: 0.52, roughness: 0.40 });
+        const orangeDarkMat = new THREE.MeshStandardMaterial({ color: 0x8f3410, metalness: 0.58, roughness: 0.44 });
+        const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x22272e, metalness: 0.82, roughness: 0.32 });
+        const gunmetalMat = new THREE.MeshStandardMaterial({ color: 0x3f4752, metalness: 0.78, roughness: 0.36 });
+        const brightSteelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.86, roughness: 0.24 });
+        const yellowSafetyMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.35, roughness: 0.45 });
+        const hazardMat = new THREE.MeshStandardMaterial({ map: T.hazard, roughness: 0.52 });
+        const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+        const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.2 });
+        const beamSideMat = new THREE.MeshStandardMaterial({ map: makeCraneBeamTexture(labelText), metalness: 0.45, roughness: 0.44 });
 
-        // Lan can đỉnh dầm
-        const topRail = new THREE.Mesh(new THREE.BoxGeometry(span + 2.6, 0.07, 0.07), orangeMat);
-        topRail.position.set(0, height + 1.32, -0.48);
-        crane.add(topRail);
+        // Hàm dựng thanh kết cấu nối chính xác 2 điểm 3D (dùng cho chân chữ A & giằng chéo chữ X)
+        function addStrut(parent, p1, p2, thicknessX, thicknessZ, mat) {
+            const dir = new THREE.Vector3().subVectors(p2, p1);
+            const len = dir.length();
+            if (len < 0.01) return;
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(thicknessX, len, thicknessZ), mat);
+            mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            mesh.castShadow = true;
+            parent.add(mesh);
+        }
 
-        // Chân chữ A + thanh giằng chéo X-bracing thật
-        [railLeftX, railRightX].forEach(rx => {
-            const bogie = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 5.8), orangeMat);
-            bogie.position.set(rx, 0.44, 0); bogie.castShadow = true; crane.add(bogie);
+        // 1. HỆ DẦM CHÍNH HỘP ĐÔI (DOUBLE BOX GIRDERS) + GÂN TĂNG CỨNG + RAY XE CON
+        [-girderZ, girderZ].forEach(gz => {
+            const girder = new THREE.Mesh(
+                new THREE.BoxGeometry(bridgeLen, 1.36, 0.54),
+                [orangeDarkMat, orangeDarkMat, orangeMat, orangeDarkMat, beamSideMat, beamSideMat]
+            );
+            girder.position.set(0, height, gz);
+            girder.castShadow = true;
+            girder.receiveShadow = true;
+            crane.add(girder);
 
-            const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 5.88), hazardMat);
-            bumper.position.set(rx, 0.22, 0); crane.add(bumper);
-
-            [-1.9, 1.9].forEach(dz => {
-                const legLen = Math.hypot(height - 0.5, dz);
-                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, legLen, 0.4), orangeMat);
-                leg.position.set(rx, height / 2 + 0.2, dz / 2);
-                leg.rotation.x = Math.atan2(dz, height - 0.5);
-                leg.castShadow = true; crane.add(leg);
+            // Bản cánh trên & dưới dày dặn
+            [-0.70, 0.70].forEach(dy => {
+                const flange = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen + 0.08, 0.07, 0.64), orangeDarkMat);
+                flange.position.set(0, height + dy, gz);
+                crane.add(flange);
             });
 
-            [0.28, 0.54, 0.78].forEach(ratio => {
-                const wCross = (1 - ratio) * 3.6;
-                const cross = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, wCross), orangeMat);
-                cross.position.set(rx, height * ratio, 0); crane.add(cross);
+            // Ray thép xe con chạy trên đỉnh 2 dầm chính
+            const trolleyRail = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen - 0.5, 0.11, 0.10), brightSteelMat);
+            trolleyRail.position.set(0, height + 0.78, gz);
+            crane.add(trolleyRail);
+
+            // Cục chặn hành trình xe con 2 đầu ray (kèm sọc cảnh báo)
+            [-bridgeLen / 2 + 0.35, bridgeLen / 2 - 0.35].forEach(ex => {
+                const endStop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.24), hazardMat);
+                endStop.position.set(ex, height + 0.88, gz);
+                crane.add(endStop);
+            });
+
+            // Gân tăng cứng đứng hàn dọc thân dầm
+            for (let x = -bridgeLen / 2 + 1.0; x <= bridgeLen / 2 - 1.0; x += 2.1) {
+                const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.32, 0.60), orangeDarkMat);
+                rib.position.set(x, height, gz);
+                crane.add(rib);
+            }
+        });
+
+        // Gắn 1 Logo DDC màu trắng gọn gàng bên trái dòng chữ SAFETY FIRST 30T (mặt trước & mặt sau dầm cẩu)
+        if (T.ddcLogo) {
+            const logoMat = new THREE.MeshBasicMaterial({
+                map: T.ddcLogo,
+                transparent: true,
+                alphaTest: 0.05,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -2
+            });
+            const beamLogoGeo = new THREE.PlaneGeometry(1.42, 1.00); // Tỷ lệ chuẩn 1.413 : 1, nằm gọn phía trên thanh cáp sâu đo
+            const lx = -6.65;
+            const logoFront = new THREE.Mesh(beamLogoGeo, logoMat);
+            logoFront.position.set(lx, height + 0.08, girderZ + 0.315);
+            crane.add(logoFront);
+
+            const logoBack = new THREE.Mesh(beamLogoGeo, logoMat);
+            logoBack.position.set(lx, height + 0.08, -girderZ - 0.315);
+            logoBack.rotation.y = Math.PI;
+            crane.add(logoBack);
+        }
+
+        // Dầm liên kết ngang nối 2 dầm chính ở 2 đầu công-xôn & tại 2 gối chân chữ A
+        [-bridgeLen / 2 + 0.15, railLeftX, railRightX, bridgeLen / 2 - 0.15].forEach((tx, idx) => {
+            const isSaddle = (idx === 1 || idx === 2);
+            const tie = new THREE.Mesh(
+                new THREE.BoxGeometry(isSaddle ? 0.95 : 0.32, isSaddle ? 1.15 : 0.95, girderZ * 2 + 0.62),
+                isSaddle ? orangeMat : orangeDarkMat
+            );
+            tie.position.set(tx, height - (isSaddle ? 0.22 : 0.05), 0);
+            tie.castShadow = true;
+            crane.add(tie);
+        });
+
+        // 2. SÀN THAO TÁC BẢO TRÌ + LAN CAN AN TOÀN CHẠY DỌC MẶT SAU DẦM
+        const walkZ = -girderZ - 0.68;
+        const catwalk = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen - 0.4, 0.08, 0.78), gunmetalMat);
+        catwalk.position.set(0, height + 0.58, walkZ);
+        crane.add(catwalk);
+
+        // Thanh lan can trên, giữa và tấm chắn chân màu vàng an toàn
+        const railZ = walkZ - 0.36;
+        [0.12, 0.56, 1.05].forEach((ry, idx) => {
+            const railBar = new THREE.Mesh(
+                new THREE.BoxGeometry(bridgeLen - 0.4, idx === 0 ? 0.14 : 0.05, 0.05),
+                yellowSafetyMat
+            );
+            railBar.position.set(0, height + 0.58 + ry, railZ);
+            crane.add(railBar);
+        });
+        for (let x = -bridgeLen / 2 + 0.3; x <= bridgeLen / 2 - 0.3; x += 2.2) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.08, 0.055), yellowSafetyMat);
+            post.position.set(x, height + 1.12, railZ);
+            crane.add(post);
+        }
+
+        // 3. HỆ CÁP ĐIỆN SÂU ĐO (FESTOON CABLE) & 4 ĐÈN PHA LED CHIẾU BÃI DƯỚI GẦM DẦM
+        const festoonTrack = new THREE.Mesh(new THREE.BoxGeometry(bridgeLen - 1.2, 0.07, 0.07), darkSteelMat);
+        festoonTrack.position.set(0, height - 0.48, girderZ + 0.36);
+        crane.add(festoonTrack);
+        const loopGeo = new THREE.TorusGeometry(0.28, 0.025, 6, 12, Math.PI);
+        for (let x = -span * 0.42; x <= span * 0.42; x += 1.45) {
+            const loop = new THREE.Mesh(loopGeo, darkSteelMat);
+            loop.rotation.z = Math.PI;
+            loop.position.set(x, height - 0.54, girderZ + 0.36);
+            crane.add(loop);
+        }
+
+        [-span * 0.34, -span * 0.12, span * 0.12, span * 0.34].forEach(lx => {
+            [-girderZ, girderZ].forEach(lz => {
+                const housing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.28), darkSteelMat);
+                housing.position.set(lx, height - 0.80, lz);
+                crane.add(housing);
+                const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.22), lampGlowMat);
+                lens.rotation.x = Math.PI / 2;
+                lens.position.set(lx, height - 0.90, lz);
+                crane.add(lens);
             });
         });
 
-        // Cabin điều khiển trên đỉnh cẩu trục (màu xanh dương đậm thực tế)
-        const cabinBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.45, roughness: 0.42 });
-        const roofBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.5, roughness: 0.38 });
-        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.65, 1.75), cabinBlueMat);
-        cabin.position.set(railLeftX + 1.35, height + 1.48, 0.2); cabin.castShadow = true; crane.add(cabin);
+        // 4. CHÂN CỔNG CHỮ A + CỤM BÁNH XE RAY + MÔ-TƠ DI CHUYỂN + GIẰNG CHÉO X-BRACING
+        const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 18);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const flangeGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.04, 18);
+        flangeGeo.rotateZ(Math.PI / 2);
+        const motorGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.52, 12);
+        motorGeo.rotateX(Math.PI / 2);
 
-        const glass = new THREE.Mesh(
-            new THREE.PlaneGeometry(1.45, 0.85),
-            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.92, roughness: 0.08 })
-        );
-        glass.position.set(railLeftX + 1.35, height + 1.58, 1.09); crane.add(glass);
+        [railLeftX, railRightX].forEach((rx, sideIdx) => {
+            // Dầm biên dưới (End-carriage Bogie)
+            const bogieLen = 6.8;
+            const bogie = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.58, bogieLen), orangeMat);
+            bogie.position.set(rx, 0.68, 0);
+            bogie.castShadow = true;
+            crane.add(bogie);
 
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.72, 4), roofBlueMat);
-        roof.rotation.y = Math.PI / 4;
-        roof.position.set(railLeftX + 1.35, height + 2.58, 0.2); crane.add(roof);
+            // Dải sọc cảnh báo vàng-đen & đệm cao su giảm chấn 2 đầu dầm biên
+            const hazardStrip = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.22, bogieLen + 0.04), hazardMat);
+            hazardStrip.position.set(rx, 0.52, 0);
+            crane.add(hazardStrip);
 
-        // Xe con + cáp + móc cẩu
+            [-bogieLen / 2 - 0.14, bogieLen / 2 + 0.14].forEach(bz => {
+                const bufPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.12), darkSteelMat);
+                bufPlate.position.set(rx, 0.56, bz);
+                crane.add(bufPlate);
+                const rubber = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 10), darkSteelMat);
+                rubber.rotation.x = Math.PI / 2;
+                rubber.position.set(rx, 0.56, bz + (bz > 0 ? 0.14 : -0.14));
+                crane.add(rubber);
+            });
+
+            // 4 Bánh xe thép chạy trên ray + gờ bánh + hộp trục + 2 mô-tơ điện dẫn động
+            [-2.55, -1.35, 1.35, 2.55].forEach((wz, wi) => {
+                const wheel = new THREE.Mesh(wheelGeo, brightSteelMat);
+                wheel.position.set(rx, 0.46, wz);
+                crane.add(wheel);
+                [-0.12, 0.12].forEach(fx => {
+                    const wf = new THREE.Mesh(flangeGeo, darkSteelMat);
+                    wf.position.set(rx + fx, 0.46, wz);
+                    crane.add(wf);
+                });
+                const hub = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.32, 0.42), gunmetalMat);
+                hub.position.set(rx, 0.48, wz);
+                crane.add(hub);
+
+                // Mô-tơ + hộp giảm tốc ở 2 bánh chủ động ngoài cùng
+                if (wi === 0 || wi === 3) {
+                    const dirOut = sideIdx === 0 ? -1 : 1;
+                    const gearbox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.42), darkSteelMat);
+                    gearbox.position.set(rx + dirOut * 0.56, 0.62, wz);
+                    crane.add(gearbox);
+                    const motor = new THREE.Mesh(motorGeo, gunmetalMat);
+                    motor.position.set(rx + dirOut * 0.56, 0.68, wz + (wi === 0 ? 0.44 : -0.44));
+                    crane.add(motor);
+                }
+            });
+
+            // 2 Chân cổng chính hình chữ A nối đúng từ dầm biên dưới lên gối dầm chính
+            const legBotY = 0.96, legTopY = height - 0.62;
+            const legBotZ = 2.25, legTopZ = girderZ;
+            const pBotF = new THREE.Vector3(rx, legBotY, legBotZ);
+            const pTopF = new THREE.Vector3(rx, legTopY, legTopZ);
+            const pBotB = new THREE.Vector3(rx, legBotY, -legBotZ);
+            const pTopB = new THREE.Vector3(rx, legTopY, -legTopZ);
+
+            addStrut(crane, pBotF, pTopF, 0.48, 0.46, orangeMat);
+            addStrut(crane, pBotB, pTopB, 0.48, 0.46, orangeMat);
+
+            // Bản mã thép tam giác tăng cứng tại chân & đỉnh cột chữ A
+            [pBotF, pBotB].forEach(p => {
+                const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.48, 0.72), orangeDarkMat);
+                gusset.position.set(p.x, p.y + 0.12, p.z);
+                crane.add(gusset);
+            });
+
+            // Thanh giằng ngang + hệ giằng chéo chữ X (X-Bracing) giữa 2 chân chữ A
+            const ratios = [0.22, 0.52, 0.80];
+            const ptsF = ratios.map(r => new THREE.Vector3().lerpVectors(pBotF, pTopF, r));
+            const ptsB = ratios.map(r => new THREE.Vector3().lerpVectors(pBotB, pTopB, r));
+            for (let k = 0; k < ratios.length; k++) {
+                addStrut(crane, ptsF[k], ptsB[k], 0.24, 0.24, orangeDarkMat);
+                if (k < ratios.length - 1) {
+                    addStrut(crane, ptsF[k], ptsB[k + 1], 0.14, 0.14, orangeMat);
+                    addStrut(crane, ptsB[k], ptsF[k + 1], 0.14, 0.14, orangeMat);
+                }
+            }
+        });
+
+        // 5. TỦ ĐIỆN ĐIỀU KHIỂN & THANG LEO CÓ LỒNG BẢO VỆ TRÊN CHÂN TRÁI
+        const elecBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.35, 0.95), gunmetalMat);
+        elecBox.position.set(railLeftX - 0.52, 2.25, -1.65);
+        elecBox.castShadow = true;
+        crane.add(elecBox);
+        const elecDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.15, 0.78), brightSteelMat);
+        elecDoor.position.set(railLeftX - 0.79, 2.25, -1.65);
+        crane.add(elecDoor);
+
+        // Thang leo thẳng đứng lên sàn thao tác & cabin
+        const ladX = railLeftX - 0.42, ladZ = -girderZ - 0.32;
+        [-0.20, 0.20].forEach(dz => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, height - 0.3, 0.05), yellowSafetyMat);
+            rail.position.set(ladX, (height + 0.8) / 2, ladZ + dz);
+            crane.add(rail);
+        });
+        for (let y = 1.2; y <= height + 0.5; y += 0.45) {
+            const rung = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.42), yellowSafetyMat);
+            rung.position.set(ladX, y, ladZ);
+            crane.add(rung);
+        }
+        // Vòng lồng thép bảo vệ an toàn quanh thang leo (từ độ cao 2.8m trở lên)
+        const hoopGeo = new THREE.TorusGeometry(0.36, 0.025, 6, 14);
+        hoopGeo.rotateX(Math.PI / 2);
+        for (let y = 2.8; y <= height + 0.3; y += 1.25) {
+            const hoop = new THREE.Mesh(hoopGeo, yellowSafetyMat);
+            hoop.position.set(ladX - 0.22, y, ladZ);
+            crane.add(hoop);
+        }
+
+        // 6. CABIN ĐIỀU KHIỂN MÀU XANH DƯƠNG ĐẬM CHI TIẾT (KÍNH TOÀN CẢNH + ĐIỀU HÒA + ĐÈN BÁO)
+        const cabinBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.42, roughness: 0.38 });
+        const roofBlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.48, roughness: 0.35 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x1e293b, emissiveIntensity: 0.25, metalness: 0.92, roughness: 0.08 });
+
+        const cabX = railLeftX - 0.25;
+        const cabY = height + 1.62;
+        const cabZ = 0.05;
+        const cabGrp = new THREE.Group();
+        cabGrp.position.set(cabX, cabY, cabZ);
+
+        // Thân cabin xanh dương đậm + khung đế đỡ nối vào dầm
+        const cabSupport = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.26, 2.0), darkSteelMat);
+        cabSupport.position.y = -1.02;
+        cabGrp.add(cabSupport);
+
+        const cabBody = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.85, 2.05), cabinBlueMat);
+        cabBody.castShadow = true;
+        cabGrp.add(cabBody);
+
+        // Mái cabin xanh dương đậm có vươn che nắng + cục nóng điều hòa + đèn chớp báo hiệu vàng
+        const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.18, 2.32), roofBlueMat);
+        cabRoof.position.y = 1.02;
+        cabRoof.castShadow = true;
+        cabGrp.add(cabRoof);
+
+        const acUnit = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.42, 0.48), brightSteelMat);
+        acUnit.position.set(-0.55, 1.32, -0.45);
+        cabGrp.add(acUnit);
+
+        const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.10, 10), darkSteelMat);
+        beaconBase.position.set(0.75, 1.16, 0.72);
+        cabGrp.add(beaconBase);
+        const beaconLight = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.18, 10), beaconMat);
+        beaconLight.position.set(0.75, 1.29, 0.72);
+        cabGrp.add(beaconLight);
+
+        // Kính toàn cảnh mặt trước, mặt hông phải (nhìn xuống bãi thép) & khung viền đen sắc nét
+        const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.96, 0.06), glassMat);
+        frontWin.position.set(0, 0.18, 1.03);
+        cabGrp.add(frontWin);
+        const sideWinR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.96, 1.56), glassMat);
+        sideWinR.position.set(1.08, 0.18, 0.05);
+        cabGrp.add(sideWinR);
+        const sideWinL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 1.15), glassMat);
+        sideWinL.position.set(-1.08, 0.22, 0.25);
+        cabGrp.add(sideWinL);
+        // Nẹp dọc chia khung kính
+        [-0.45, 0.45].forEach(mx => {
+            const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.98, 0.08), darkSteelMat);
+            mullion.position.set(mx, 0.18, 1.04);
+            cabGrp.add(mullion);
+        });
+        crane.add(cabGrp);
+
+        // 7. XE CON TỜI ĐÔI 30T (WINCH TROLLEY) + 4 DÂY CÁP THÉP + CỤM PULI + MÓC CẨU CONG CHỮ J THỰC TẾ
         const trolleyGroup = new THREE.Group();
-        trolleyGroup.position.set(0, height - 0.94, 0);
-        const trolley = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.68, 1.5), darkMat);
-        trolley.castShadow = true; trolleyGroup.add(trolley);
+        trolleyGroup.position.set(0, height + 0.84, 0);
 
-        [-0.22, 0.22].forEach(dx => {
-            const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 4.2, 6), darkMat);
-            cable.position.set(dx, -2.2, 0); trolleyGroup.add(cable);
+        // Khung xe con chạy trên 2 đường ray đỉnh dầm
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.34, girderZ * 2 + 0.42), darkSteelMat);
+        chassis.position.y = 0.26;
+        chassis.castShadow = true;
+        trolleyGroup.add(chassis);
+
+        // 4 bánh xe con chạy đúng trên 2 ray đỉnh dầm
+        const twGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.14, 14);
+        twGeo.rotateX(Math.PI / 2);
+        [-0.78, 0.78].forEach(tx => {
+            [-girderZ, girderZ].forEach(tz => {
+                const tw = new THREE.Mesh(twGeo, brightSteelMat);
+                tw.position.set(tx, 0.12, tz);
+                trolleyGroup.add(tw);
+            });
         });
-        const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.58, 0.34), hazardMat);
-        hookBlock.position.set(0, -4.4, 0); hookBlock.castShadow = true; trolleyGroup.add(hookBlock);
+
+        // Tang cuốn cáp thép lớn (Winch Drum) + mô-tơ tời nâng 30T + hộp số
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.15, 20), gunmetalMat);
+        drum.rotation.z = Math.PI / 2;
+        drum.position.set(0.15, 0.72, 0);
+        drum.castShadow = true;
+        trolleyGroup.add(drum);
+
+        const hoistMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.82, 14), cabinBlueMat);
+        hoistMotor.rotation.z = Math.PI / 2;
+        hoistMotor.position.set(-0.68, 0.72, 0.38);
+        trolleyGroup.add(hoistMotor);
+
+        const hoistGearbox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.68), orangeDarkMat);
+        hoistGearbox.position.set(-0.65, 0.68, -0.25);
+        trolleyGroup.add(hoistGearbox);
+
+        // Vỏ bảo vệ phía trên xe con
+        const trolleyCap = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.12, 1.45), orangeMat);
+        trolleyCap.position.set(0, 1.24, 0);
+        trolleyGroup.add(trolleyCap);
+
+        // 4 sợi cáp thép song song thả xuống từ tang tời giữa 2 dầm chính
+        const cableLen = 5.4;
+        const cableGeo = new THREE.CylinderGeometry(0.026, 0.026, cableLen, 8);
+        [[-0.22, -0.18], [0.22, -0.18], [-0.22, 0.18], [0.22, 0.18]].forEach(([cx, cz]) => {
+            const cable = new THREE.Mesh(cableGeo, brightSteelMat);
+            cable.position.set(cx, 0.45 - cableLen / 2, cz);
+            trolleyGroup.add(cable);
+        });
+
+        // Cụm Puli móc cẩu 30T (sọc cảnh báo vàng-đen + bánh ròng rọc thép)
+        const hookY = 0.45 - cableLen;
+        const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.72, 0.46), hazardMat);
+        hookBlock.position.set(0, hookY - 0.12, 0);
+        hookBlock.castShadow = true;
+        trolleyGroup.add(hookBlock);
+
+        // 2 đĩa puli thép nhô nhẹ trên đỉnh cụm móc
+        const sheaveGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.10, 16);
+        sheaveGeo.rotateX(Math.PI / 2);
+        [-0.14, 0.14].forEach(sz => {
+            const sheave = new THREE.Mesh(sheaveGeo, darkSteelMat);
+            sheave.position.set(0, hookY + 0.12, sz);
+            trolleyGroup.add(sheave);
+        });
+
+        // Cổ xoay + Móc cẩu thép rèn uốn cong chữ J + chốt an toàn chống tuột cáp
+        const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.34, 12), darkSteelMat);
+        swivel.position.set(0, hookY - 0.62, 0);
+        trolleyGroup.add(swivel);
+
+        const jHook = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.075, 10, 20, Math.PI * 1.42), darkSteelMat);
+        jHook.rotation.z = Math.PI * 0.78;
+        jHook.position.set(0.05, hookY - 1.00, 0);
+        jHook.castShadow = true;
+        trolleyGroup.add(jHook);
+
+        const safetyLatch = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.05), yellowSafetyMat);
+        safetyLatch.position.set(0.18, hookY - 0.84, 0);
+        safetyLatch.rotation.z = 0.42;
+        trolleyGroup.add(safetyLatch);
 
         crane.add(trolleyGroup);
         animatedTrolleys.push({ group: trolleyGroup, phase: trolleyPhase, range: span * 0.34 });
@@ -829,9 +1177,10 @@ window.Warehouse3D = (function () {
             T.pipe = makeWeatheredSteelMaps(true);
             T.wood = makeWoodTexture();
             T.hazard = makeHazardTexture();
-            T.whWall = makeCorrugatedRoofMaps('#9aa8b8');
-            T.whRoof = makeCorrugatedRoofMaps('#8392a3');
+            T.whWall = makeCorrugatedRoofMaps('#9aa8b8', false);
+            T.whRoof = makeCorrugatedRoofMaps('#ffffff', true);
             T.shutter = makeShutterDoorTexture();
+            T.ddcLogo = makeDdcWhiteLogoTexture();
 
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x0b0f19);
@@ -1213,9 +1562,9 @@ window.Warehouse3D = (function () {
             });
             const mat = new THREE.MeshStandardMaterial({ map: T.plate.map, bumpMap: T.plate.bump, bumpScale: 0.04, color: 0x4b5563, metalness: 0.85, roughness: 0.38 });
             const p1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.42, d * 0.65), mat);
-            p1.position.set(-w * 0.22, 0.05 + dunnageH + 0.21, 0); p1.castShadow = true; group.add(p1);
+            p1.position.set(-w * 0.22, 0.05 + dunnageH + 0.21, 0); p1.castShadow = true; p1.userData.isRemainPlate = true; group.add(p1);
             const p2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.34, 0.28, d * 0.52), mat);
-            p2.position.set(w * 0.22, 0.05 + dunnageH + 0.14, 0.12); p2.rotation.y = 0.14; p2.castShadow = true; group.add(p2);
+            p2.position.set(w * 0.22, 0.05 + dunnageH + 0.14, 0.12); p2.rotation.y = 0.14; p2.castShadow = true; p2.userData.isRemainPlate = true; group.add(p2);
             return group;
         }
 
@@ -1272,13 +1621,7 @@ window.Warehouse3D = (function () {
                 opacity: colorMode === 'heat' ? 0.86 : 1
             });
 
-            const edgeLineMat = new THREE.LineBasicMaterial({
-                color: useThermalColor ? 0xffffff : accentHex,
-                transparent: true,
-                opacity: useThermalColor ? 0.45 : 0.78
-            });
-
-            // Dựng ĐÚNG THỨ TỰ TỪ DƯỚI LÊN: STT #1 (dưới cùng sát thanh gỗ kê) -> STT #N (đỉnh chồng)
+            // Dựng ĐÚNG THỨ TỰ TỪ DƯỚI LÊN: STT #1 (dưới cùng sát thanh gỗ kê) -> STT #N (đỉnh chồng), KHÔNG vẽ viền xanh/vàng gây rối mắt
             let curY = stackBaseY;
             let woodSpacerCount = 0;
             spec.tiers.forEach((tier, tIdx) => {
@@ -1342,19 +1685,17 @@ window.Warehouse3D = (function () {
                 }
 
                 tier.renderYEnd = curY;
-                const tierTotalH = Math.max(0.015, curY - tierStartY);
-                const tierOutline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(tw, tierTotalH, tl)), edgeLineMat);
-                tierOutline.position.set(0, tierStartY + tierTotalH / 2, tierZ);
-                group.add(tierOutline);
             });
 
-            // Viền đế LED theo mức cảnh báo chiều cao (Xanh lá 0-1.5m | Vàng 1.5-2.2m | Đỏ >2.2m)
-            const glowFrame = new THREE.Mesh(
-                new THREE.BoxGeometry(w + 0.06, 0.045, d + 0.06),
-                new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: isOverLimitRed ? 0.95 : 0.78 })
-            );
-            glowFrame.position.y = 0.03;
-            group.add(glowFrame);
+            // Chỉ bật viền đế LED khi người dùng mở chế độ "Biểu đồ nhiệt cảnh báo"
+            if (useThermalColor) {
+                const glowFrame = new THREE.Mesh(
+                    new THREE.BoxGeometry(w + 0.06, 0.045, d + 0.06),
+                    new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: isOverLimitRed ? 0.95 : 0.78 })
+                );
+                glowFrame.position.y = 0.03;
+                group.add(glowFrame);
+            }
         }
         return group;
     }
@@ -1598,16 +1939,16 @@ window.Warehouse3D = (function () {
     const W3D_TIER_COLORS = ['#38bdf8', '#f59e0b', '#a78bfa', '#34d399', '#f472b6', '#fb923c', '#60a5fa', '#facc15', '#4ade80', '#e879f9', '#2dd4bf', '#f87171'];
     let sheetSliceMat = null;
 
-    function clearSheetSliceHighlight(skipRestoreSearchSlices = false) {
-        const hadSheetSlice = Boolean(sheetSliceGroup);
+    function clearSheetSliceHighlight(skipStyleRefresh = false) {
+        const hadPrev = Boolean(sheetSliceGroup);
         if (sheetSliceGroup && scene) {
             scene.remove(sheetSliceGroup);
         }
         sheetSliceGroup = null;
         sheetSliceBayId = null;
         activeHighlightedStt = null;
-        if (!skipRestoreSearchSlices && hadSheetSlice && hasActive3dFilter) {
-            renderSearchSlicesIn3D();
+        if (!skipStyleRefresh && hadPrev && hasActive3dFilter) {
+            applyXrayStyle();
         }
     }
 
@@ -1617,6 +1958,7 @@ window.Warehouse3D = (function () {
         }
         searchSliceGroup = null;
         searchSliceMat = null;
+        searchArrowRefs = [];
     }
 
     function isSttInFilteredRanges(bayId, stt) {
@@ -1631,61 +1973,90 @@ window.Warehouse3D = (function () {
         return ranges.some(r => !(tier.sttEnd < r.sttStart || tier.sttStart > r.sttEnd));
     }
 
-    // Vẽ lát sáng 3D vàng kim + viền trắng đúng vị trí các tấm/tầng thép khớp bộ lọc tìm kiếm (giống hệt khi click vào tấm thép)
+    // Tạo mũi tên 3D màu đỏ hướng thẳng mũi nhọn xuống chồng thép khớp tìm kiếm
+    function createRedDownArrowMesh(headGeo, shaftGeo, capGeo, arrowMat, capMat) {
+        const grp = new THREE.Group();
+        const head = new THREE.Mesh(headGeo, arrowMat);
+        head.rotation.x = Math.PI; // Quay đầu nhọn hướng thẳng xuống (-Y)
+        head.position.y = 0.40;    // Đỉnh nhọn nằm đúng tại y = 0
+        grp.add(head);
+
+        const shaft = new THREE.Mesh(shaftGeo, arrowMat);
+        shaft.position.y = 0.78 + 0.36;
+        grp.add(shaft);
+
+        const cap = new THREE.Mesh(capGeo, capMat);
+        cap.position.y = 0.78 + 0.72 + 0.03;
+        grp.add(cap);
+        return grp;
+    }
+
+    // Tạo vật liệu thép tấm tô ĐỎ trực tiếp trên tấm thép (giữ nguyên vân gân thép, KHÔNG vẽ viền dây)
+    function getOrBuildRedPlateMaterial(mesh) {
+        if (mesh.userData.redMat) return mesh.userData.redMat;
+        const orig = mesh.userData.origMat || mesh.material;
+        const makeRed = (m) => {
+            const rm = m.clone();
+            rm.color.setHex(0xdc2626);
+            if (rm.emissive) {
+                rm.emissive.setHex(0x7f1d1d);
+                rm.emissiveIntensity = 0.28;
+            }
+            rm.metalness = 0.35;
+            rm.roughness = 0.34;
+            return rm;
+        };
+        mesh.userData.redMat = Array.isArray(orig) ? orig.map(makeRed) : makeRed(orig);
+        return mesh.userData.redMat;
+    }
+
+    // Gắn mũi tên 3D màu đỏ chỉ thẳng xuống các chồng thép khớp bộ lọc (bản thân tấm thép khớp đã được tô màu đỏ trực tiếp trong applyXrayStyle, không viền!)
     function renderSearchSlicesIn3D() {
         clearSearchSliceHighlights();
-        if (!scene || !hasActive3dFilter || filterMatchedRangesByBay.size === 0) return;
+        if (!scene || !hasActive3dFilter || (filterMatchedRangesByBay.size === 0 && filterMatchedBayIds.size === 0)) return;
 
         searchSliceGroup = new THREE.Group();
-        searchSliceMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.62, depthTest: true });
-        const edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff });
 
-        filterMatchedRangesByBay.forEach((ranges, bayId) => {
-            // Nếu người dùng đang trỏ/click soi riêng 1 tờ đơn lẻ trên đúng ô này thì nhường cho sheetSliceGroup hiển thị tờ đó
-            if (sheetSliceBayId && sheetSliceBayId === bayId && sheetSliceGroup) return;
+        const arrowHeadGeo = new THREE.ConeGeometry(0.48, 0.80, 20);
+        const arrowShaftGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.72, 20);
+        const arrowCapGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20);
+        const arrowRedMat = new THREE.MeshStandardMaterial({
+            color: 0xdc2626,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.36,
+            roughness: 0.28,
+            metalness: 0.22
+        });
+        const arrowCapMat = new THREE.MeshStandardMaterial({
+            color: 0xfef2f2,
+            emissive: 0xfca5a5,
+            emissiveIntensity: 0.18,
+            roughness: 0.35,
+            metalness: 0.15
+        });
+
+        filterMatchedBayIds.forEach(bayId => {
             const rec = bayRecords.get(bayId);
-            if (!rec || !ranges || ranges.length === 0) return;
-
-            if (rec.zone === 'REMAIN' || !rec.stackSpec || !rec.stackSpec.tiers || rec.stackSpec.tiers.length === 0) {
-                const glowGeo = new THREE.BoxGeometry(rec.w * 0.88, 0.44, rec.d * 0.72);
-                const sub = new THREE.Group();
-                sub.position.set(rec.x, 0.36, rec.z);
-                sub.add(new THREE.Mesh(glowGeo, searchSliceMat));
-                sub.add(new THREE.LineSegments(new THREE.EdgesGeometry(glowGeo), edgeMat));
-                searchSliceGroup.add(sub);
-                return;
-            }
-
-            ranges.forEach(rng => {
-                const tier = rng.tier;
-                if (!tier || tier.renderYStart === undefined || tier.renderYEnd === undefined) return;
-                const y0 = tier.renderYStart;
-                const y1 = tier.renderYEnd;
-                const sliceH = Math.max(0.024, y1 - y0);
-                const sliceCenterY = (y0 + y1) / 2;
-                const sw = (tier.drawW || (rec.w * 0.8)) + 0.08;
-                const sl = (tier.drawL || (rec.d * 0.85)) + 0.08;
-                const sz = tier.tierZ || 0;
-
-                const glowGeo = new THREE.BoxGeometry(sw, sliceH, sl);
-                const sub = new THREE.Group();
-                sub.position.set(rec.x, sliceCenterY, rec.z + sz);
-                sub.add(new THREE.Mesh(glowGeo, searchSliceMat));
-                sub.add(new THREE.LineSegments(new THREE.EdgesGeometry(glowGeo), edgeMat));
-                searchSliceGroup.add(sub);
-            });
+            if (!rec) return;
+            const ranges = filterMatchedRangesByBay.get(bayId);
+            const arrowZ = rec.z + ((ranges && ranges[0] && ranges[0].tier && ranges[0].tier.tierZ) ? ranges[0].tier.tierZ : 0);
+            const baseY = Math.max(0.55, (rec.stackHeight || 0.3) + 0.38);
+            const arrowMesh = createRedDownArrowMesh(arrowHeadGeo, arrowShaftGeo, arrowCapGeo, arrowRedMat, arrowCapMat);
+            arrowMesh.position.set(rec.x, baseY, arrowZ);
+            searchSliceGroup.add(arrowMesh);
+            searchArrowRefs.push({ mesh: arrowMesh, baseY });
         });
 
         scene.add(searchSliceGroup);
     }
 
-    // Tô sáng lát cắt 3D màu vàng kim đúng vị trí tờ thép STT #k (hoặc tầng STT #start..#end) ngay trong chồng 3D!
+    // Tô ĐỎ trực tiếp đúng tấm thép STT #k (hoặc tầng STT #start..#end) khi click/trỏ chuột — KHÔNG viền xanh/vàng!
     function highlightSheetIn3D(bayId, sttStart, sttEnd, dismissFlash = false) {
         if (dismissFlash && (xrayMatchedBayIds.size > 0 || highlightGroup)) {
             xrayMatchedBayIds.clear();
             clearHighlightPin();
-            applyXrayStyle();
         }
+        const prevSliceBay = sheetSliceBayId;
         clearSheetSliceHighlight(true);
         if (!scene || !bayId) return;
         const rec = bayRecords.get(bayId);
@@ -1701,29 +2072,31 @@ window.Warehouse3D = (function () {
 
         const y0 = tier.renderYStart + relStart * tierRenderH;
         const y1 = tier.renderYStart + relEnd * tierRenderH;
-        const sliceH = Math.max(0.024, y1 - y0); // Tối thiểu 2.4cm để lát sáng cực kỳ rõ mắt trên nền 3D
+        const sliceH = Math.max(0.022, y1 - y0);
         const sliceCenterY = (y0 + y1) / 2;
-        const sw = (tier.drawW || (rec.w * 0.8)) + 0.08;
-        const sl = (tier.drawL || (rec.d * 0.85)) + 0.08;
+        const sw = (tier.drawW || (rec.w * 0.8)) + 0.014;
+        const sl = (tier.drawL || (rec.d * 0.85)) + 0.014;
         const sz = tier.tierZ || 0;
 
         sheetSliceGroup = new THREE.Group();
         sheetSliceGroup.position.set(rec.x, sliceCenterY, rec.z + sz);
 
         const glowGeo = new THREE.BoxGeometry(sw, sliceH, sl);
-        sheetSliceMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.62, depthTest: true });
+        sheetSliceMat = new THREE.MeshStandardMaterial({
+            map: (T && T.plate) ? T.plate.map : null,
+            color: 0xdc2626,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.32,
+            roughness: 0.32,
+            metalness: 0.32
+        });
         const glowMesh = new THREE.Mesh(glowGeo, sheetSliceMat);
-        const glowEdge = new THREE.LineSegments(
-            new THREE.EdgesGeometry(glowGeo),
-            new THREE.LineBasicMaterial({ color: 0xffffff })
-        );
         sheetSliceGroup.add(glowMesh);
-        sheetSliceGroup.add(glowEdge);
         scene.add(sheetSliceGroup);
         sheetSliceBayId = bayId;
         activeHighlightedStt = sttStart;
-        if (hasActive3dFilter) {
-            renderSearchSlicesIn3D();
+        if (hasActive3dFilter && prevSliceBay !== bayId) {
+            applyXrayStyle();
         }
     }
 
@@ -2445,21 +2818,26 @@ window.Warehouse3D = (function () {
         highlightGroup = new THREE.Group();
         highlightGroup.position.set(rec.x, 0, rec.z);
 
-        // Khung lồng wireframe vàng rực ôm trọn ô được focus
-        const cageH = Math.max(1.8, rec.stackHeight + 0.3);
-        const cage = new THREE.LineSegments(
-            new THREE.EdgesGeometry(new THREE.BoxGeometry(rec.w + 0.22, cageH, rec.d + 0.22)),
-            new THREE.LineBasicMaterial({ color: 0xfacc15 })
-        );
-        cage.position.y = cageH / 2;
-        highlightGroup.add(cage);
-
-        // Kim cương định vị (Octahedron) xoay + nhấp nhô phía trên chồng thép
-        locatorPinBaseY = cageH + 1.15;
-        locatorPin = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.48, 0),
-            new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.85, roughness: 0.2, metalness: 0.4 })
-        );
+        // Mũi tên 3D màu đỏ chỉ thẳng xuống chồng thép đang focus (KHÔNG vẽ lồng dây viền vàng/xanh)
+        locatorPinBaseY = Math.max(0.55, (rec.stackHeight || 0.3) + 0.38);
+        const arrowHeadGeo = new THREE.ConeGeometry(0.48, 0.80, 20);
+        const arrowShaftGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.72, 20);
+        const arrowCapGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20);
+        const arrowRedMat = new THREE.MeshStandardMaterial({
+            color: 0xdc2626,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.36,
+            roughness: 0.28,
+            metalness: 0.22
+        });
+        const arrowCapMat = new THREE.MeshStandardMaterial({
+            color: 0xfef2f2,
+            emissive: 0xfca5a5,
+            emissiveIntensity: 0.18,
+            roughness: 0.35,
+            metalness: 0.15
+        });
+        locatorPin = createRedDownArrowMesh(arrowHeadGeo, arrowShaftGeo, arrowCapGeo, arrowRedMat, arrowCapMat);
         locatorPin.position.y = locatorPinBaseY;
         highlightGroup.add(locatorPin);
 
@@ -2469,47 +2847,46 @@ window.Warehouse3D = (function () {
     function applyXrayStyle() {
         highlightedPlateMats = [];
         const isXrayActive = xrayMatchedBayIds.size > 0;
-        const dimMat = isXrayActive ? new THREE.MeshStandardMaterial({
-            color: 0x94a3b8,
-            roughness: 0.7,
-            metalness: 0.1,
-            transparent: true,
-            opacity: 0.15,
-            depthWrite: false
-        }) : null;
 
         bayRecords.forEach(rec => {
             const isMatched = xrayMatchedBayIds.has(rec.id);
             const isFilterHit = filterMatchedBayIds.has(rec.id);
-            const isSel = rec.id === selectedBayId;
-            const isHover = rec.id === hoveredBayId;
-
-            if (rec.plateMeshes) {
-                rec.plateMeshes.forEach(mesh => {
-                    if (!isXrayActive) {
-                        if (mesh.userData.origMat) mesh.material = mesh.userData.origMat;
-                    } else if (isMatched) {
-                        const hlMat = new THREE.MeshStandardMaterial({
-                            color: 0xfff3b0,
-                            emissive: 0xf59e0b,
-                            emissiveIntensity: 0.55,
-                            roughness: 0.25,
-                            metalness: 0.35
-                        });
-                        mesh.material = hlMat;
-                        highlightedPlateMats.push(hlMat);
-                    } else {
-                        mesh.material = dimMat;
+            const matchedRanges = filterMatchedRangesByBay.get(rec.id);
+            const isSingleSheetInspectingOnThisBay = Boolean(sheetSliceGroup && sheetSliceBayId === rec.id);
+            const matchedTierSet = new Set();
+            if (hasActive3dFilter && matchedRanges && !isSingleSheetInspectingOnThisBay) {
+                matchedRanges.forEach(r => {
+                    if (r.tier && r.tier.itemIdx !== undefined && rec.stackSpec && Array.isArray(rec.stackSpec.tiers)) {
+                        const tIdx = rec.stackSpec.tiers.indexOf(r.tier);
+                        if (tIdx !== -1) matchedTierSet.add(tIdx);
                     }
                 });
             }
 
-            if (isSel || isMatched || isFilterHit) {
-                rec.rimMesh.material.color.setHex(0xfacc15);
-                rec.rimMesh.material.opacity = (isSel || isMatched) ? 1 : 0.78;
-            } else if (isHover) {
-                rec.rimMesh.material.color.setHex(0xffffff);
-                rec.rimMesh.material.opacity = 0.8;
+            const isSel = rec.id === selectedBayId;
+            const hasPlates = rec.items && rec.items.length > 0 && (rec.totalQty || 0) > 0;
+
+            if (rec.plateMeshes) {
+                rec.plateMeshes.forEach(mesh => {
+                    const isPlatePart = (mesh.userData.tierIdx !== undefined) || Boolean(mesh.userData.isRemainPlate);
+                    const isTierFilterRed = hasActive3dFilter && !isSingleSheetInspectingOnThisBay && (
+                        (mesh.userData.tierIdx !== undefined && matchedTierSet.has(mesh.userData.tierIdx)) ||
+                        (mesh.userData.isRemainPlate && isFilterHit)
+                    );
+                    const isFocusBayRed = isXrayActive && isMatched && isPlatePart;
+
+                    if (isTierFilterRed || isFocusBayRed) {
+                        mesh.material = getOrBuildRedPlateMaterial(mesh);
+                    } else if (mesh.userData.origMat) {
+                        mesh.material = mesh.userData.origMat;
+                    }
+                });
+            }
+
+            // Bỏ toàn bộ khung dây viền vàng/xanh quanh chồng thép; chỉ hiện khung mảnh nhẹ khi chọn một ô đang TRỐNG chưa có thép
+            if (!hasPlates && (isSel || isMatched || isFilterHit)) {
+                rec.rimMesh.material.color.setHex(0xdc2626);
+                rec.rimMesh.material.opacity = 0.5;
             } else {
                 rec.rimMesh.material.opacity = 0;
             }
@@ -3449,19 +3826,21 @@ window.Warehouse3D = (function () {
             tr.group.position.x = Math.sin(elapsed * 0.2 + tr.phase) * tr.range;
         });
 
-        // Hiệu ứng xoay + nhấp nhô kim cương định vị & nhịp sáng X-Ray Focus
+        // Mũi tên đỏ nhấp nhô nhẹ & tấm thép đỏ giữ màu PBR đậm rõ, không chớp chói mắt
+        const arrowBob = (1 + Math.sin(elapsed * 3.0)) * 0.15;
         if (locatorPin) {
-            locatorPin.position.y = locatorPinBaseY + Math.sin(elapsed * 4.5) * 0.22;
-            locatorPin.rotation.y = elapsed * 2.4;
+            locatorPin.position.y = locatorPinBaseY + arrowBob;
         }
         if (sheetSliceGroup && sheetSliceMat) {
-            sheetSliceMat.opacity = 0.45 + Math.sin(elapsed * 6) * 0.25;
+            sheetSliceMat.emissiveIntensity = 0.28 + Math.sin(elapsed * 2.0) * 0.05;
         }
-        if (searchSliceGroup && searchSliceMat) {
-            searchSliceMat.opacity = 0.48 + Math.sin(elapsed * 6) * 0.24;
+        if (searchArrowRefs.length > 0) {
+            for (let i = 0; i < searchArrowRefs.length; i++) {
+                searchArrowRefs[i].mesh.position.y = searchArrowRefs[i].baseY + arrowBob;
+            }
         }
         if (highlightedPlateMats.length > 0) {
-            const pulse = 0.48 + Math.sin(elapsed * 5.5) * 0.28;
+            const pulse = 0.20 + Math.sin(elapsed * 2.0) * 0.07;
             for (let i = 0; i < highlightedPlateMats.length; i++) {
                 highlightedPlateMats[i].emissiveIntensity = pulse;
             }
