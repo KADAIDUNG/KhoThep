@@ -2519,6 +2519,113 @@ window.Warehouse3D = (function () {
         sel.innerHTML = locs.map(l => `<option value="${escapeHtml(l)}" ${l === selectedLoc ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
     }
 
+    // ==================== ĐỐI CHIẾU & RÀNG BUỘC TỒN KHO ZMM07 ====================
+    function normProjKey(p) {
+        const s = (typeof normalizeProjectName === 'function') ? normalizeProjectName(p || '') : String(p || '');
+        return s.trim().toUpperCase();
+    }
+
+    function zmmItemMatches(row, target, matchProject = true) {
+        if (!row || !target) return false;
+        const c1 = String(row.code || '').trim().toUpperCase();
+        const c2 = String(target.code || '').trim().toUpperCase();
+        if (!c1 || c1 !== c2) return false;
+        const b1 = String(row.batch || '').trim().toUpperCase();
+        const b2 = String(target.batch || '').trim().toUpperCase();
+        if (b1 !== b2) return false;
+        if (!matchProject) return true;
+        const p1 = normProjKey(row.project);
+        const p2 = normProjKey(target.project);
+        return (!p1 || !p2) ? true : (p1 === p2);
+    }
+
+    function getZmm07StockStatus(item, excludeBayLoc = null, excludeQtyInLoc = 0) {
+        const invList = (typeof rawInvData !== 'undefined' && Array.isArray(rawInvData)) ? rawInvData : [];
+        const actualList = (typeof rawActualInvData !== 'undefined' && Array.isArray(rawActualInvData)) ? rawActualInvData : [];
+        const enforced = invList.length > 0;
+        if (!enforced || !item || !item.code) {
+            return { enforced: false, found: true, zmmTotal: Infinity, allocatedAll: 0, allocatedOtherBays: 0, available: Infinity, maxForBay: Infinity, unit: 'Tấm' };
+        }
+
+        let zmmRows = invList.filter(r => zmmItemMatches(r, item, true));
+        let matchProj = true;
+        if (zmmRows.length === 0) {
+            zmmRows = invList.filter(r => zmmItemMatches(r, item, false));
+            matchProj = false;
+        }
+
+        let zmmTotal = 0;
+        let unit = 'Tấm';
+        zmmRows.forEach(r => {
+            const altQ = parseFloat(r.altQty) || 0;
+            const kgQ = parseFloat(r.qty) || 0;
+            zmmTotal += (altQ > 0 ? altQ : kgQ);
+            if (r.altUnit) unit = r.altUnit;
+        });
+        zmmTotal = roundQty(zmmTotal, 3);
+
+        const normExcl = excludeBayLoc ? normalizeLocKey(excludeBayLoc) : null;
+        let allocatedAll = 0;
+        let allocatedOtherBays = 0;
+        actualList.forEach(r => {
+            if (!zmmItemMatches(r, item, matchProj)) return;
+            const q = parseFloat(r.qty) || 0;
+            if (q <= 0) return;
+            allocatedAll += q;
+            if (!normExcl || normalizeLocKey(r.location) !== normExcl) {
+                allocatedOtherBays += q;
+            }
+        });
+        allocatedAll = roundQty(allocatedAll, 3);
+        allocatedOtherBays = roundQty(allocatedOtherBays, 3);
+
+        const allocatedWithoutCurrent = roundQty(Math.max(0, allocatedAll - (parseFloat(excludeQtyInLoc) || 0)), 3);
+        const available = roundQty(Math.max(0, zmmTotal - allocatedWithoutCurrent), 3);
+        const maxForBay = roundQty(Math.max(0, zmmTotal - allocatedOtherBays), 3);
+
+        return {
+            enforced: true,
+            found: zmmRows.length > 0,
+            zmmTotal,
+            allocatedAll,
+            allocatedOtherBays,
+            available,
+            maxForBay,
+            unit
+        };
+    }
+
+    function updateBayAllocZmmBanner(item, mode = 'add', excludeQty = 0) {
+        const banner = document.getElementById('bayAllocZmmBanner');
+        const qtyInp = document.getElementById('bayAllocQty');
+        if (!banner) return;
+        if (!item || !item.code || mode === 'move') {
+            banner.style.display = 'none';
+            if (qtyInp && mode !== 'move') qtyInp.removeAttribute('max');
+            return;
+        }
+        const st = getZmm07StockStatus(item, null, excludeQty);
+        if (!st.enforced) { banner.style.display = 'none'; return; }
+
+        banner.style.display = 'block';
+        if (!st.found || st.zmmTotal <= 0) {
+            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25';
+            banner.innerHTML = `<i class="fa-solid fa-ban me-1"></i>Mã <b>${escapeHtml(item.code)}</b> (${escapeHtml(item.batch || '-')}) không còn tồn trên ZMM07 (Tồn: 0).`;
+            if (qtyInp) qtyInp.max = '0';
+            return;
+        }
+
+        const canAdd = st.available;
+        if (qtyInp) qtyInp.max = String(canAdd);
+        if (canAdd <= 0) {
+            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25';
+            banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i>Tồn ZMM07: <b>${fmt(st.zmmTotal)}</b> · Đã xếp bãi: <b>${fmt(st.allocatedAll)}</b> · <b>Đã xếp đủ (còn 0)</b>`;
+        } else {
+            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-success bg-opacity-10 text-success border border-success border-opacity-25';
+            banner.innerHTML = `<i class="fa-solid fa-shield-check me-1"></i>Tồn ZMM07: <b>${fmt(st.zmmTotal)}</b> · Đã xếp bãi: <b>${fmt(st.allocatedAll)}</b> · Tối đa ${mode === 'update' ? 'tầng này' : 'được thêm'}: <b>${fmt(canAdd)} ${escapeHtml(st.unit)}</b>`;
+        }
+    }
+
     function formatMasterSelectOption(state) {
         if (!state.id || !state.element) return state.text;
         const el = state.element;
@@ -2526,8 +2633,13 @@ window.Warehouse3D = (function () {
         const name = el.getAttribute('data-name') || '';
         const proj = el.getAttribute('data-proj') || '';
         const batch = el.getAttribute('data-batch') || '-';
+        const zmm = el.getAttribute('data-zmm') || '';
+        const rem = el.getAttribute('data-rem') || '';
         const projHtml = proj ? ` <span class="w3d-opt-proj">${escapeHtml(proj)}</span>` : '';
-        const html = `<span class="w3d-opt-row"><strong class="w3d-opt-code">${escapeHtml(code)}</strong> <span class="w3d-opt-sep">|</span> <span class="w3d-opt-name">${escapeHtml(name)}</span>${projHtml} <span class="w3d-opt-batch">(${escapeHtml(batch)})</span></span>`;
+        const stockHtml = zmm !== ''
+            ? ` <span class="badge ${parseFloat(rem) > 0 ? 'bg-success' : 'bg-secondary'} ms-1" style="font-size:0.65rem;">ZMM07: ${escapeHtml(zmm)} · Còn: ${escapeHtml(rem)}</span>`
+            : '';
+        const html = `<span class="w3d-opt-row"><strong class="w3d-opt-code">${escapeHtml(code)}</strong> <span class="w3d-opt-sep">|</span> <span class="w3d-opt-name">${escapeHtml(name)}</span>${projHtml} <span class="w3d-opt-batch">(${escapeHtml(batch)})</span>${stockHtml}</span>`;
         return window.jQuery ? window.jQuery(html) : state.text;
     }
 
@@ -2537,7 +2649,11 @@ window.Warehouse3D = (function () {
         const proj = String(m.project || '').trim();
         const batch = String(m.batch || '-').trim() || '-';
         const projPlain = proj ? ` [${escapeHtml(proj)}]` : '';
-        return `<option value="${idx}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(name)}" data-proj="${escapeHtml(proj)}" data-batch="${escapeHtml(batch)}">${escapeHtml(code)} | ${escapeHtml(name)}${projPlain} (${escapeHtml(batch)})</option>`;
+        const st = getZmm07StockStatus(m);
+        const zmmStr = st.enforced ? String(fmt(st.zmmTotal)) : '';
+        const remStr = st.enforced ? String(fmt(st.available)) : '';
+        const stockPlain = st.enforced ? ` [ZMM07: ${zmmStr} | Còn: ${remStr}]` : '';
+        return `<option value="${idx}" data-code="${escapeHtml(code)}" data-name="${escapeHtml(name)}" data-proj="${escapeHtml(proj)}" data-batch="${escapeHtml(batch)}" data-zmm="${escapeHtml(zmmStr)}" data-rem="${escapeHtml(remStr)}">${escapeHtml(code)} | ${escapeHtml(name)}${projPlain} (${escapeHtml(batch)})${stockPlain}</option>`;
     }
 
     function populateMasterSelect() {
@@ -2573,6 +2689,11 @@ window.Warehouse3D = (function () {
         document.getElementById('bayAllocName').value = m.name || '';
         document.getElementById('bayAllocBatch').value = m.batch || '';
         document.getElementById('bayAllocProject').value = m.project || '';
+        updateBayAllocZmmBanner(m, 'add', 0);
+        const st = getZmm07StockStatus(m);
+        if (st.enforced && st.available > 0) {
+            document.getElementById('bayAllocQty').placeholder = `Tối đa ${fmt(st.available)}`;
+        }
         document.getElementById('bayAllocQty').focus();
     }
 
@@ -2604,6 +2725,7 @@ window.Warehouse3D = (function () {
 
         populateMasterSelect();
         populateTargetLocSelect(targetLoc);
+        updateBayAllocZmmBanner(null, 'add', 0);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('bayAllocateModal')).show();
     }
 
@@ -2637,6 +2759,7 @@ window.Warehouse3D = (function () {
         ['bayAllocCode', 'bayAllocName', 'bayAllocBatch', 'bayAllocProject'].forEach(id => { document.getElementById(id).readOnly = true; });
 
         populateTargetLocSelect(sheetLoc);
+        updateBayAllocZmmBanner(it, 'update', parseFloat(it.qty) || 0);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('bayAllocateModal')).show();
     }
 
@@ -2665,6 +2788,8 @@ window.Warehouse3D = (function () {
         ['bayAllocCode', 'bayAllocName', 'bayAllocBatch', 'bayAllocProject'].forEach(id => { document.getElementById(id).readOnly = true; });
 
         populateTargetLocSelect(sheetLoc);
+        updateBayAllocZmmBanner(null, 'move', 0);
+        document.getElementById('bayAllocQty').max = String(parseFloat(it.qty) || 0);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('bayAllocateModal')).show();
     }
 
@@ -2852,8 +2977,33 @@ window.Warehouse3D = (function () {
 
         if (!code) { showAppToast('Vui lòng chọn hoặc nhập Mã Vật Tư!', 'warning'); return; }
         if (qty <= 0 && mode !== 'update') { showAppToast('Số lượng phải lớn hơn 0!', 'warning'); return; }
-        if (mode === 'move' && normalizeLocKey(fromLoc) === normalizeLocKey(toLoc)) {
-            showAppToast('Vị trí đích phải khác vị trí hiện tại!', 'warning'); return;
+        if (mode === 'move') {
+            if (normalizeLocKey(fromLoc) === normalizeLocKey(toLoc)) {
+                showAppToast('Vị trí đích phải khác vị trí hiện tại!', 'warning'); return;
+            }
+            const srcItems = getBayItemsByLabel(fromLoc);
+            const srcIt = (editingLayerIdx >= 0 && srcItems[editingLayerIdx]) ? srcItems[editingLayerIdx] : null;
+            const maxMove = srcIt ? (parseFloat(srcIt.qty) || 0) : Infinity;
+            if (qty > maxMove + 0.001) {
+                showAppToast(`Không thể chuyển vượt số lượng hiện có tại ${fromLoc} (tối đa ${fmt(maxMove)})!`, 'danger');
+                return;
+            }
+        } else {
+            // Ràng buộc cứng theo số lượng tồn ZMM07
+            const oldLayerQty = (mode === 'update' && editingLayerIdx >= 0)
+                ? (parseFloat((getBayItemsByLabel(fromLoc)[editingLayerIdx] || {}).qty) || 0)
+                : 0;
+            const st = getZmm07StockStatus({ code, batch, project }, null, oldLayerQty);
+            if (st.enforced) {
+                if (!st.found || st.zmmTotal <= 0) {
+                    showAppToast(`Mã ${code} (${batch || '-'}) không có tồn kho trên ZMM07 — không thể phân bổ!`, 'danger');
+                    return;
+                }
+                if (qty > st.available + 0.001) {
+                    showAppToast(`Vượt tồn ZMM07! Tồn ZMM07: ${fmt(st.zmmTotal)}, đã xếp bãi: ${fmt(st.allocatedAll)}, tối đa chỉ được ${mode === 'update' ? 'đặt' : 'thêm'} ${fmt(st.available)}!`, 'danger');
+                    return;
+                }
+            }
         }
 
         bootstrap.Modal.getInstance(document.getElementById('bayAllocateModal')).hide();
@@ -3483,11 +3633,16 @@ window.Warehouse3D = (function () {
             const units = seqUnitsOf(it);
             if (!keyIdx.has(k)) {
                 keyIdx.set(k, seqTypes.length);
+                const st = getZmm07StockStatus(it, rec.origLoc || rec.label);
                 seqTypes.push({
                     letter: String.fromCharCode(65 + (seqTypes.length % 26)),
                     tpl: { code: it.code, name: it.name, batch: it.batch, project: it.project },
                     thick: parsePlateThicknessMm(it.name),
                     total: 0,
+                    zmmEnforced: st.enforced,
+                    zmmTotal: st.zmmTotal,
+                    otherBaysQty: st.allocatedOtherBays,
+                    maxAllowed: st.enforced ? Math.max(0, Math.floor(st.maxForBay + 1e-6)) : Infinity,
                     isFreeAdd: false,
                     isBlock: !Number.isInteger(q),
                     blockQty: Number.isInteger(q) ? 0 : q,
@@ -3509,17 +3664,34 @@ window.Warehouse3D = (function () {
         const idx = parseInt(idxStr, 10);
         if (isNaN(idx) || !masterItemsData || !masterItemsData[idx]) return;
         const m = masterItemsData[idx];
+        const rec = bayRecords.get(seqBayId);
+        const locName = rec ? (rec.origLoc || rec.label) : null;
+        const st = getZmm07StockStatus(m, locName);
+        const maxAllowed = st.enforced ? Math.max(0, Math.floor(st.maxForBay + 1e-6)) : Infinity;
+
+        if (st.enforced && (!st.found || maxAllowed <= 0)) {
+            showAppToast(`Mã ${m.code} (${m.batch || '-'}) đã xếp hết tồn ZMM07 (${fmt(st.zmmTotal)}) ở các ô khác!`, 'danger');
+            return;
+        }
+
         const k = seqTypeKey(m);
         const existingIdx = seqTypes.findIndex(t => seqTypeKey(t.tpl) === k);
         if (existingIdx !== -1) {
-            // Nếu loại này đã có sẵn trong danh sách -> mở chế độ thêm tự do để có thể xếp thêm tờ mới
             seqTypes[existingIdx].isFreeAdd = true;
+            seqTypes[existingIdx].zmmEnforced = st.enforced;
+            seqTypes[existingIdx].zmmTotal = st.zmmTotal;
+            seqTypes[existingIdx].otherBaysQty = st.allocatedOtherBays;
+            seqTypes[existingIdx].maxAllowed = maxAllowed;
         } else {
             seqTypes.push({
                 letter: String.fromCharCode(65 + (seqTypes.length % 26)),
                 tpl: { code: m.code || '', name: m.name || '', batch: m.batch || '', project: m.project || '' },
                 thick: parsePlateThicknessMm(m.name),
                 total: 0,
+                zmmEnforced: st.enforced,
+                zmmTotal: st.zmmTotal,
+                otherBaysQty: st.allocatedOtherBays,
+                maxAllowed,
                 isFreeAdd: true,
                 isBlock: false,
                 blockQty: 0,
@@ -3529,26 +3701,42 @@ window.Warehouse3D = (function () {
         renderSeqEditor();
     }
 
+    function seqMaxForType(tp) {
+        if (!tp) return 0;
+        if (tp.zmmEnforced) return tp.maxAllowed;
+        return tp.isFreeAdd ? Infinity : tp.total;
+    }
+
     function renderSeqEditor() {
         const body = document.getElementById('seqEditorBody');
         if (!body) return;
-        const fixedTotal = seqTypes.reduce((s, t) => s + (t.isFreeAdd ? 0 : t.total), 0);
-        const fixedMissing = seqTypes.reduce((s, t, i) => s + (t.isFreeAdd ? 0 : Math.max(0, t.total - seqUsed(i))), 0);
+        const fixedMissing = seqTypes.reduce((s, t, i) => {
+            if (t.isFreeAdd) return s;
+            const target = t.zmmEnforced ? Math.min(t.total, t.maxAllowed) : t.total;
+            return s + Math.max(0, target - seqUsed(i));
+        }, 0);
         const placed = seqRuns.reduce((s, r) => s + r.n, 0);
 
         const palette = seqTypes.length === 0
-            ? `<div class="text-center text-secondary py-3 small border border-secondary border-opacity-25 rounded-3">Ô đang trống. Chọn 1 hoặc nhiều loại thép tấm ở ô <b>Thêm loại thép (ZMM07)</b> bên trên để tạo các mã <b>A, B, C...</b> rồi bấm <b>+1 / +5 / +10</b> hoặc gõ nhanh <b>A1 B1 A5</b>!</div>`
+            ? `<div class="text-center text-secondary py-3 small border border-secondary border-opacity-25 rounded-3">Ô đang trống. Chọn 1 hoặc nhiều loại thép tấm ở ô <b>Thêm loại thép (ZMM07)</b> bên trên để tạo các mã <b>A, B, C...</b> rồi bấm <b>+1 / +5 / + Hết</b> hoặc gõ nhanh <b>A1 B1 A5</b>!</div>`
             : seqTypes.map((t, i) => {
                 const used = seqUsed(i);
-                const rem = t.isFreeAdd ? Infinity : (t.total - used);
-                const dis = !t.isFreeAdd && rem <= 0 ? 'disabled' : '';
-                const badgeHtml = t.isFreeAdd
-                    ? `<span class="badge bg-info text-dark">Đã xếp ${used} tờ</span>`
-                    : `<span class="badge ${rem > 0 ? 'bg-warning text-dark' : 'bg-success'}">${rem > 0 ? `Còn ${rem}` : 'Đủ'}/${t.total}</span>`;
-                const btn3 = t.isFreeAdd
+                const cap = seqMaxForType(t);
+                const rem = cap === Infinity ? Infinity : (cap - used);
+                const isOverZmm = t.zmmEnforced && used > t.maxAllowed;
+                const dis = rem <= 0 ? 'disabled' : '';
+                const badgeHtml = isOverZmm
+                    ? `<span class="badge bg-danger">Vượt ZMM07 (${used}/${t.maxAllowed})</span>`
+                    : (t.zmmEnforced
+                        ? `<span class="badge ${rem > 0 ? 'bg-warning text-dark' : 'bg-success'}">${used}/${t.maxAllowed} · Còn ${Math.max(0, rem)}</span>`
+                        : `<span class="badge bg-info text-dark">Đã xếp ${used} tờ</span>`);
+                const zmmSub = t.zmmEnforced
+                    ? `<div class="text-info" style="font-size:0.66rem;">ZMM07: <b>${fmt(t.zmmTotal)}</b> · Ô khác: <b>${fmt(t.otherBaysQty)}</b> · Tối đa ô này: <b>${t.maxAllowed}</b></div>`
+                    : '';
+                const btn3 = cap === Infinity
                     ? `<button type="button" class="btn btn-sm btn-outline-warning flex-fill" onclick="Warehouse3D.seqAdd(${i},10)">+10</button>`
-                    : `<button type="button" class="btn btn-sm btn-outline-warning flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},-1)">+ Hết</button>`;
-                return `<div class="seq-type ${!t.isFreeAdd && rem <= 0 ? 'is-done' : ''}" style="--seg:${t.color}">
+                    : `<button type="button" class="btn btn-sm btn-outline-warning flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},-1)">+ Hết (${Math.max(0, rem)})</button>`;
+                return `<div class="seq-type ${rem <= 0 && !isOverZmm ? 'is-done' : ''}" style="--seg:${t.color}">
                     <div class="d-flex align-items-center gap-2">
                         <span class="seq-letter">${t.letter}</span>
                         <div class="flex-grow-1 min-w-0">
@@ -3557,6 +3745,7 @@ window.Warehouse3D = (function () {
                                 ${t.tpl.project ? `<span class="w3d-proj-tag text-truncate" style="max-width:145px;" title="${escapeHtml(t.tpl.project)}">${escapeHtml(t.tpl.project)}</span>` : ''}
                             </div>
                             <div class="text-secondary text-truncate" style="font-size:0.7rem;" title="${escapeHtml(t.tpl.name)}${t.tpl.project ? ` [${escapeHtml(t.tpl.project)}]` : ''} (${escapeHtml(t.tpl.batch || '-')})">${escapeHtml(t.tpl.name)} · (${escapeHtml(t.tpl.batch || '-')})</div>
+                            ${zmmSub}
                         </div>
                         ${badgeHtml}
                     </div>
@@ -3575,12 +3764,12 @@ window.Warehouse3D = (function () {
             return { r, idx, a, b: stt };
         });
         const stackHtml = runsWithStt.length === 0
-            ? `<div class="text-center text-secondary py-4 small">Chưa xếp tờ nào. Chọn loại thép ở bên trái rồi bấm <b>+1 / +5 / +10</b> để xếp từ ĐÁY lên, hoặc gõ nhanh <b>A1 B1 A5</b> bên dưới.</div>`
+            ? `<div class="text-center text-secondary py-4 small">Chưa xếp tờ nào. Chọn loại thép ở bên trái rồi bấm <b>+1 / +5 / + Hết</b> để xếp từ ĐÁY lên, hoặc gõ nhanh <b>A1 B1 A5</b> bên dưới.</div>`
             : [...runsWithStt].reverse().map(({ r, idx, a, b }) => {
                 const t = seqTypes[r.t];
                 const rng = a === b ? `STT #${a}` : `STT #${a} → #${b}`;
                 const tag = a === 1 ? '<span class="badge bg-warning text-dark ms-1">ĐÁY</span>' : (b === placed ? '<span class="badge bg-success ms-1">ĐỈNH</span>' : '');
-                const plusDis = (!t.isFreeAdd && seqUsed(r.t) >= t.total) ? 'disabled' : '';
+                const plusDis = seqUsed(r.t) >= seqMaxForType(t) ? 'disabled' : '';
                 return `<div class="seq-run" style="--seg:${t.color}">
                     <span class="seq-letter sm">${t.letter}</span>
                     <div class="flex-grow-1 min-w-0">
@@ -3668,10 +3857,15 @@ window.Warehouse3D = (function () {
     function seqAdd(t, n) {
         const tp = seqTypes[t];
         if (!tp) return;
-        const add = tp.isFreeAdd
+        const cap = seqMaxForType(tp);
+        const rem = cap === Infinity ? Infinity : Math.max(0, cap - seqUsed(t));
+        const add = cap === Infinity
             ? (n < 0 ? 10 : n)
-            : (n < 0 ? (tp.total - seqUsed(t)) : Math.min(n, tp.total - seqUsed(t)));
-        if (add <= 0) return;
+            : (n < 0 ? rem : Math.min(n, rem));
+        if (add <= 0) {
+            if (tp.zmmEnforced) showAppToast(`Đã đạt trần tồn ZMM07 (${tp.maxAllowed} tờ) cho mã ${tp.tpl.code}!`, 'warning');
+            return;
+        }
         seqRuns.push({ t, n: add });
         seqMerge();
         renderSeqEditor();
@@ -3681,7 +3875,10 @@ window.Warehouse3D = (function () {
         const r = seqRuns[idx];
         if (!r) return;
         const tp = seqTypes[r.t];
-        if (d > 0 && !tp.isFreeAdd && seqUsed(r.t) >= tp.total) return;
+        if (d > 0 && seqUsed(r.t) >= seqMaxForType(tp)) {
+            if (tp.zmmEnforced) showAppToast(`Không thể tăng thêm — đã đạt trần tồn ZMM07 (${tp.maxAllowed} tờ)!`, 'warning');
+            return;
+        }
         r.n += d;
         seqMerge();
         renderSeqEditor();
@@ -3706,7 +3903,8 @@ window.Warehouse3D = (function () {
     function seqFillRest() {
         seqTypes.forEach((t, i) => {
             if (t.isFreeAdd) return;
-            const rem = t.total - seqUsed(i);
+            const target = t.zmmEnforced ? Math.min(t.total, t.maxAllowed) : t.total;
+            const rem = target - seqUsed(i);
             if (rem > 0) seqRuns.push({ t: i, n: rem });
         });
         seqMerge();
@@ -3730,25 +3928,39 @@ window.Warehouse3D = (function () {
             } else if (mT) {
                 const th = parseFloat(mT[1]);
                 n = mT[2] ? parseInt(mT[2], 10) : 1;
-                t = seqTypes.findIndex((s, i) => s.thick === th && (s.isFreeAdd || used[i] < s.total));
+                t = seqTypes.findIndex((s, i) => s.thick === th && used[i] < seqMaxForType(s));
                 if (t === -1) t = seqTypes.findIndex(s => s.thick === th);
             }
             if (t === -1) { errors.push(tok); return; }
-            const can = seqTypes[t].isFreeAdd ? n : Math.min(n, seqTypes[t].total - used[t]);
-            if (can <= 0) { errors.push(`${tok} (vượt số lượng)`); return; }
+            const cap = seqMaxForType(seqTypes[t]);
+            const can = cap === Infinity ? n : Math.min(n, Math.max(0, cap - used[t]));
+            if (can <= 0) { errors.push(`${tok} (vượt tồn ZMM07)`); return; }
             used[t] += can;
             newRuns.push({ t, n: can });
         });
         seqRuns = newRuns;
         seqMerge();
         renderSeqEditor();
-        if (errors.length) showAppToast('Không hiểu / vượt SL: ' + errors.join(', '), 'warning');
+        if (errors.length) showAppToast('Không hiểu / vượt tồn ZMM07: ' + errors.join(', '), 'warning');
     }
 
     async function seqSave() {
         const rec = bayRecords.get(seqBayId);
         if (!rec) return;
-        const fixedMissing = seqTypes.reduce((s, t, i) => s + (t.isFreeAdd ? 0 : Math.max(0, t.total - seqUsed(i))), 0);
+        // Kiểm tra cứng lần cuối: không cho lưu nếu bất kỳ loại thép nào vượt tồn kho ZMM07
+        for (let i = 0; i < seqTypes.length; i++) {
+            const t = seqTypes[i];
+            const used = seqUsed(i);
+            if (t.zmmEnforced && used > t.maxAllowed) {
+                showAppToast(`Vượt tồn ZMM07! Mã ${t.tpl.code} (${t.tpl.batch || '-'}) chỉ được xếp tối đa ${t.maxAllowed} tờ tại ô này (đang xếp ${used} tờ).`, 'danger');
+                return;
+            }
+        }
+        const fixedMissing = seqTypes.reduce((s, t, i) => {
+            if (t.isFreeAdd) return s;
+            const target = t.zmmEnforced ? Math.min(t.total, t.maxAllowed) : t.total;
+            return s + Math.max(0, target - seqUsed(i));
+        }, 0);
         if (fixedMissing > 0) {
             if (!confirm(`Còn ${fixedMissing} tờ tồn cũ chưa xếp. Tự động đưa phần còn lại lên ĐỈNH chồng?`)) return;
             seqFillRest();
