@@ -75,8 +75,8 @@ window.Warehouse3D = (function () {
     const GAP_Z = 0.72;
 
     const COL_X = [
-        -(AISLE_W / 2) - BAY_W * 1.5 - GAP_X, // -6.6m (B: -8.0m .. -5.2m)
-        -(AISLE_W / 2) - BAY_W * 0.5,          // -3.4m (B2: -4.8m .. -2.0m)
+        -(AISLE_W / 2) - BAY_W * 1.5 - GAP_X, // -6.6m (B2: -8.0m .. -5.2m)
+        -(AISLE_W / 2) - BAY_W * 0.5,          // -3.4m (B: -4.8m .. -2.0m)
         +(AISLE_W / 2) + BAY_W * 0.5,          // +3.4m (A1: +2.0m .. +4.8m)
         +(AISLE_W / 2) + BAY_W * 1.5 + GAP_X   // +6.6m (A2: +5.2m .. +8.0m)
     ];
@@ -1819,33 +1819,39 @@ window.Warehouse3D = (function () {
                 group.add(foot);
             });
 
-            // Thanh ngang bắt nối 2 cột đầu ô (+Z) & gắn Bảng Quy Ước Mã Màu Mác Thép DDC
+            // Thanh ngang bắt nối 2 cột đầu ô (+Z) & gắn Bảng Quy Ước Mã Màu Mác Thép DDC (cỡ giấy A3: 0.30m x 0.42m)
             const crossBarW = cx * 2 + 0.14;
-            const crossBarY = 0.92;
-            const crossBar = new THREE.Mesh(new THREE.BoxGeometry(crossBarW, 0.075, 0.075), bMat);
+            const crossBarY = 0.96;
+            const crossBar = new THREE.Mesh(new THREE.BoxGeometry(crossBarW, 0.065, 0.065), bMat);
             crossBar.position.set(0, crossBarY, cz);
             crossBar.castShadow = true;
             group.add(crossBar);
 
             // Pat kẹp thanh ngang vào 2 cột trước
             [-cx, cx].forEach(px => {
-                const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.17), yMat);
+                const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.16), yMat);
                 clamp.position.set(px, crossBarY, cz);
                 group.add(clamp);
             });
 
-            // Bảng mã màu dán lên thanh ngang (tỉ lệ đúng ảnh 440x627 ≈ 0.72m x 1.02m)
-            const boardW = 0.72;
-            const boardH = 1.02;
-            const boardY = 0.89;
-            const boardBack = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.04, boardH + 0.04, 0.03), bMat);
-            boardBack.position.set(0, boardY, cz + 0.055);
+            // Bảng mã màu cỡ giấy A3 (0.30m x 0.42m) dán lên thanh ngang — bấm vào để phóng to ảnh gốc
+            const boardW = 0.30;
+            const boardH = 0.42;
+            const boardY = crossBarY;
+            const boardBack = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.03, boardH + 0.03, 0.022), bMat);
+            boardBack.position.set(0, boardY, cz + 0.048);
             boardBack.castShadow = true;
+            boardBack.userData.isColorCodeBoard = true;
+            boardBack.userData.boardBayLabel = label;
             group.add(boardBack);
+            bayMeshes.push(boardBack);
 
             const boardFace = new THREE.Mesh(new THREE.PlaneGeometry(boardW, boardH), getColorCodeBoardMaterial());
-            boardFace.position.set(0, boardY, cz + 0.072);
+            boardFace.position.set(0, boardY, cz + 0.061);
+            boardFace.userData.isColorCodeBoard = true;
+            boardFace.userData.boardBayLabel = label;
             group.add(boardFace);
+            bayMeshes.push(boardFace);
         }
 
         const stackHeight = hasItems ? (stackSpec.totalHeightM + 0.16) : 0.3;
@@ -1870,11 +1876,11 @@ window.Warehouse3D = (function () {
         // 1. Ô ĐEN REMAIN ở hàng trên cùng bên trái (row 0)
         addBay({ id: 'REMAIN', zone: 'REMAIN', label: 'REMAIN', x: (COL_X[0] + COL_X[1]) / 2, z: rowToZ(0), w: BAY_W * 2 + GAP_X, d: BAY_D, items: [...takePlateItems('REMAIN')] });
 
-        // 2. BÊN TRÁI (B & B2): Dồn B-1..B-10 & B2-1..B2-10 lên r=1..10 (cùng kích thước chuẩn BAY_D thẳng hàng với A1/A2; bỏ B-11, B2-11, B-12, B2-12)
+        // 2. BÊN TRÁI (B2 ngoài & B sát lối đi giữa): Dồn B-1..B-10 & B2-1..B2-10 lên r=1..10 (bỏ B-11, B2-11, B-12, B2-12)
         for (let r = 1; r <= 10; r++) {
             const num = 11 - r;
-            addBay({ id: `B-${num}`, zone: 'TAM_LEFT', label: `B-${num}`, x: COL_X[0], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B-${num}`) });
-            addBay({ id: `B2-${num}`, zone: 'TAM_LEFT', label: `B2-${num}`, x: COL_X[1], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B2-${num}`) });
+            addBay({ id: `B2-${num}`, zone: 'TAM_LEFT', label: `B2-${num}`, x: COL_X[0], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B2-${num}`) });
+            addBay({ id: `B-${num}`, zone: 'TAM_LEFT', label: `B-${num}`, x: COL_X[1], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B-${num}`) });
         }
 
         for (let r = 0; r < 13; r++) {
@@ -3803,6 +3809,37 @@ window.Warehouse3D = (function () {
         return null;
     }
 
+    function openColorCodeModal() {
+        let overlay = document.getElementById('w3dColorCodeLightbox');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'w3dColorCodeLightbox';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.88);backdrop-filter:blur(6px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;cursor:zoom-out;';
+            overlay.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;width:min(92vw,760px);margin-bottom:10px;color:#fff;" onclick="event.stopPropagation()">
+                    <div style="font-weight:800;font-size:0.98rem;display:flex;align-items:center;gap:8px;">
+                        <i class="fa-solid fa-palette text-warning"></i>
+                        <span>QUY ƯỚC MÃ MÀU MÁC THÉP THEO DDC</span>
+                    </div>
+                    <button type="button" id="w3dCloseColorBoardBtn" style="border:none;background:rgba(255,255,255,0.16);color:#fff;width:36px;height:36px;border-radius:10px;font-size:1.1rem;cursor:pointer;" title="Đóng (ESC)">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <div style="max-width:94vw;max-height:86vh;overflow:auto;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,0.55);background:#fff;padding:6px;cursor:default;" onclick="event.stopPropagation()">
+                    <img id="w3dColorBoardFullImg" src="image/BangMaMau01.png" alt="Quy ước mã màu mác thép theo DDC" style="display:block;max-width:100%;max-height:83vh;width:auto;height:auto;border-radius:8px;object-fit:contain;">
+                </div>
+            `;
+            overlay.addEventListener('click', () => { overlay.style.display = 'none'; });
+            document.body.appendChild(overlay);
+            const closeBtn = document.getElementById('w3dCloseColorBoardBtn');
+            if (closeBtn) closeBtn.addEventListener('click', () => { overlay.style.display = 'none'; });
+            document.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Escape' && overlay.style.display !== 'none') overlay.style.display = 'none';
+            });
+        }
+        overlay.style.display = 'flex';
+    }
+
     function bindEvents() {
         const dom = renderer.domElement;
         const tooltip = document.getElementById('warehouse3dTooltip');
@@ -3811,6 +3848,10 @@ window.Warehouse3D = (function () {
         dom.addEventListener('pointerup', (e) => {
             if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 6) {
                 const hit = pickHitAt(e.clientX, e.clientY);
+                if (hit && hit.object && hit.object.userData && hit.object.userData.isColorCodeBoard) {
+                    openColorCodeModal();
+                    return;
+                }
                 const hitId = hit ? (hit.object.userData.bayId || null) : null;
                 if (hitId) {
                     const rec = bayRecords.get(hitId);
@@ -3822,6 +3863,18 @@ window.Warehouse3D = (function () {
         dom.addEventListener('pointermove', (e) => {
             if (e.pointerType === 'touch') return;
             const hit = pickHitAt(e.clientX, e.clientY);
+            if (hit && hit.object && hit.object.userData && hit.object.userData.isColorCodeBoard) {
+                if (hoveredBayId !== null) { hoveredBayId = null; applyXrayStyle(); }
+                dom.style.cursor = 'pointer';
+                if (tooltip) {
+                    const rect = containerEl.getBoundingClientRect();
+                    tooltip.style.display = 'block';
+                    tooltip.style.left = Math.min(rect.width - 245, Math.max(8, e.clientX - rect.left + 14)) + 'px';
+                    tooltip.style.top = Math.max(8, e.clientY - rect.top - 12) + 'px';
+                    tooltip.innerHTML = `<div class="fw-bold text-warning"><i class="fa-solid fa-palette me-1"></i>Bảng Quy Ước Mã Màu DDC</div><div style="font-size:0.75rem;color:#e2e8f0;">Bấm vào để xem ảnh chi tiết (A3)</div>`;
+                }
+                return;
+            }
             const hitId = hit ? (hit.object.userData.bayId || null) : null;
             if (hitId !== hoveredBayId) { hoveredBayId = hitId; applyXrayStyle(); }
             if (hitId && tooltip) {
