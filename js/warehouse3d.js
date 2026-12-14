@@ -1922,6 +1922,7 @@ window.Warehouse3D = (function () {
         if (elWarn) elWarn.textContent = cntWarn;
         if (elDanger) elDanger.textContent = cntDanger;
 
+        updateZmmDiffHudBadge();
         applyFilters('REBUILD', false);
         applyXrayStyle();
     }
@@ -2595,7 +2596,7 @@ window.Warehouse3D = (function () {
         };
     }
 
-    function updateBayAllocZmmBanner(item, mode = 'add', excludeQty = 0) {
+    function updateBayAllocZmmBanner(item, mode = 'add', excludeQty = 0, enteredQty = null) {
         const banner = document.getElementById('bayAllocZmmBanner');
         const qtyInp = document.getElementById('bayAllocQty');
         if (!banner) return;
@@ -2607,23 +2608,170 @@ window.Warehouse3D = (function () {
         const st = getZmm07StockStatus(item, null, excludeQty);
         if (!st.enforced) { banner.style.display = 'none'; return; }
 
+        const inputVal = enteredQty !== null ? (parseFloat(enteredQty) || 0) : (parseFloat(qtyInp ? qtyInp.value : 0) || 0);
+        const steelLabel = `${escapeHtml(item.code)}${item.name ? ` · ${escapeHtml(item.name)}` : ''}${item.batch ? ` (${escapeHtml(item.batch)})` : ''}${item.project ? ` [${escapeHtml(item.project)}]` : ''}`;
+
         banner.style.display = 'block';
         if (!st.found || st.zmmTotal <= 0) {
-            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25';
-            banner.innerHTML = `<i class="fa-solid fa-ban me-1"></i>Mã <b>${escapeHtml(item.code)}</b> (${escapeHtml(item.batch || '-')}) không còn tồn trên ZMM07 (Tồn: 0).`;
+            const diff = roundQty(Math.max(0, inputVal), 3);
+            banner.className = 'mt-2 p-2 rounded-3 small fw-semibold bg-danger bg-opacity-10 text-danger border border-danger';
+            banner.innerHTML = `<div class="fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>CẢNH BÁO VƯỢT TỒN KHO ZMM07</div>
+                <div>• Thép: <b>${steelLabel}</b></div>
+                <div>• Tồn ZMM07: <b>0</b>${diff > 0 ? ` · Đang nhập: <b>${fmt(diff)}</b> · <span class="badge bg-danger">Lệch vượt: +${fmt(diff)} ${escapeHtml(st.unit)}</span>` : ' (Không có tồn trên ZMM07)'}</div>`;
             if (qtyInp) qtyInp.max = '0';
             return;
         }
 
         const canAdd = st.available;
         if (qtyInp) qtyInp.max = String(canAdd);
+
+        if (inputVal > canAdd + 0.001) {
+            const diff = roundQty(inputVal - canAdd, 3);
+            const projectedTotal = roundQty((st.allocatedAll - (parseFloat(excludeQty) || 0)) + inputVal, 3);
+            banner.className = 'mt-2 p-2 rounded-3 small fw-semibold bg-danger bg-opacity-10 text-danger border border-danger';
+            banner.innerHTML = `<div class="fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>CẢNH BÁO NHẬP VƯỢT TỒN ZMM07!</div>
+                <div>• Thép: <b>${steelLabel}</b></div>
+                <div>• Tồn ZMM07: <b>${fmt(st.zmmTotal)}</b> · Tổng bãi sau nhập: <b>${fmt(projectedTotal)}</b></div>
+                <div class="mt-1"><span class="badge bg-danger fs-6">Số lượng lệch (vượt): +${fmt(diff)} ${escapeHtml(st.unit)}</span> <span class="ms-1 text-dark">(Tối đa chỉ được ${mode === 'update' ? 'đặt' : 'nhập'} <b>${fmt(canAdd)}</b>)</span></div>`;
+            return;
+        }
+
         if (canAdd <= 0) {
-            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25';
+            banner.className = 'mt-2 p-2 rounded-3 small fw-semibold bg-warning bg-opacity-10 text-warning border border-warning';
             banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-1"></i>Tồn ZMM07: <b>${fmt(st.zmmTotal)}</b> · Đã xếp bãi: <b>${fmt(st.allocatedAll)}</b> · <b>Đã xếp đủ (còn 0)</b>`;
         } else {
-            banner.className = 'mt-2 px-2 py-1 rounded-2 small fw-semibold bg-success bg-opacity-10 text-success border border-success border-opacity-25';
+            banner.className = 'mt-2 p-2 rounded-3 small fw-semibold bg-success bg-opacity-10 text-success border border-success border-opacity-25';
             banner.innerHTML = `<i class="fa-solid fa-shield-check me-1"></i>Tồn ZMM07: <b>${fmt(st.zmmTotal)}</b> · Đã xếp bãi: <b>${fmt(st.allocatedAll)}</b> · Tối đa ${mode === 'update' ? 'tầng này' : 'được thêm'}: <b>${fmt(canAdd)} ${escapeHtml(st.unit)}</b>`;
         }
+    }
+
+    function onBayAllocQtyInput() {
+        const mode = document.getElementById('bayAllocMode')?.value || 'add';
+        if (mode === 'move') return;
+        const fromLoc = document.getElementById('bayAllocFromLoc')?.value || '';
+        const code = (document.getElementById('bayAllocCode')?.value || '').trim();
+        const name = (document.getElementById('bayAllocName')?.value || '').trim();
+        const batch = (document.getElementById('bayAllocBatch')?.value || '').trim();
+        const project = (document.getElementById('bayAllocProject')?.value || '').trim();
+        const qtyVal = parseFloat(document.getElementById('bayAllocQty')?.value) || 0;
+        const oldLayerQty = (mode === 'update' && editingLayerIdx >= 0)
+            ? (parseFloat((getBayItemsByLabel(fromLoc)[editingLayerIdx] || {}).qty) || 0)
+            : 0;
+        updateBayAllocZmmBanner({ code, name, batch, project }, mode, oldLayerQty, qtyVal);
+    }
+
+    function computeYardZmmDiscrepancies() {
+        const invList = (typeof rawInvData !== 'undefined' && Array.isArray(rawInvData)) ? rawInvData : [];
+        const actualList = (typeof rawActualInvData !== 'undefined' && Array.isArray(rawActualInvData)) ? rawActualInvData : [];
+        if (invList.length === 0 || actualList.length === 0) return [];
+
+        const grouped = new Map();
+        actualList.forEach(r => {
+            if (isStructuralSteelItem(r)) return;
+            const q = parseFloat(r.qty) || 0;
+            if (q <= 0 || !r.code) return;
+            const k = `${String(r.code).trim().toUpperCase()}|${String(r.batch || '').trim().toUpperCase()}|${normProjKey(r.project)}`;
+            if (!grouped.has(k)) {
+                grouped.set(k, { code: r.code, name: r.name || '', batch: r.batch || '', project: r.project || '', bayQty: 0, bays: new Map() });
+            }
+            const g = grouped.get(k);
+            g.bayQty = roundQty(g.bayQty + q, 3);
+            const loc = String(r.location || 'Khác').trim();
+            g.bays.set(loc, roundQty((g.bays.get(loc) || 0) + q, 3));
+        });
+
+        const diffs = [];
+        grouped.forEach(g => {
+            const st = getZmm07StockStatus(g);
+            if (!st.enforced) return;
+            const over = roundQty(g.bayQty - st.zmmTotal, 3);
+            if (over > 0.001) {
+                diffs.push({
+                    code: g.code,
+                    name: g.name,
+                    batch: g.batch,
+                    project: g.project,
+                    zmmTotal: st.zmmTotal,
+                    bayQty: g.bayQty,
+                    diff: over,
+                    unit: st.unit,
+                    bays: Array.from(g.bays.entries())
+                });
+            }
+        });
+        diffs.sort((a, b) => b.diff - a.diff);
+        return diffs;
+    }
+
+    function updateZmmDiffHudBadge() {
+        const btn = document.getElementById('w3dZmmDiffBtn');
+        const txt = document.getElementById('w3dZmmDiffTxt');
+        if (!btn) return;
+        const diffs = computeYardZmmDiscrepancies();
+        if (diffs.length > 0) {
+            btn.style.display = 'inline-flex';
+            if (txt) txt.textContent = `Lệch ZMM07 (${diffs.length} loại)`;
+        } else {
+            btn.style.display = 'none';
+        }
+    }
+
+    function openZmmDiffModal() {
+        const diffs = computeYardZmmDiscrepancies();
+        let modalEl = document.getElementById('w3dZmmDiffModal');
+        if (!modalEl) {
+            modalEl = document.createElement('div');
+            modalEl.className = 'modal fade';
+            modalEl.id = 'w3dZmmDiffModal';
+            modalEl.tabIndex = -1;
+            modalEl.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content bg-dark text-light border border-danger">
+                    <div class="modal-header border-danger border-opacity-50 py-2">
+                        <h6 class="modal-title fw-bold text-danger m-0"><i class="fa-solid fa-triangle-exclamation me-2"></i>Cảnh Báo Thép Đang Lệch Vượt Tồn Kho ZMM07</h6>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body" id="w3dZmmDiffBody"></div>
+                    <div class="modal-footer border-secondary border-opacity-25 py-2">
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    </div>
+                </div>
+            </div>`;
+            document.body.appendChild(modalEl);
+        }
+        const body = document.getElementById('w3dZmmDiffBody');
+        if (diffs.length === 0) {
+            body.innerHTML = `<div class="alert alert-success mb-0"><i class="fa-solid fa-circle-check me-2"></i>Toàn bộ các ô thép trên bãi 3D đang khớp 100% với tồn kho ZMM07!</div>`;
+        } else {
+            body.innerHTML = `<div class="alert alert-danger py-2 small mb-3">
+                    <i class="fa-solid fa-circle-exclamation me-1"></i>Phát hiện <b>${diffs.length} loại thép</b> có tổng số lượng xếp trên bãi 3D <b>vượt quá tồn kho ZMM07</b>. Bấm vào tên ô để mở và điều chỉnh lại:
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-dark table-sm table-hover align-middle mb-0" style="font-size:0.8rem;">
+                        <thead>
+                            <tr class="text-secondary">
+                                <th>Mã VT · Tên Thép / Dự Án</th>
+                                <th class="text-end">Tồn ZMM07</th>
+                                <th class="text-end">Tổng Bãi 3D</th>
+                                <th class="text-end text-danger">SL Lệch</th>
+                                <th>Đang Ở Ô</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${diffs.map(d => `<tr>
+                                <td>
+                                    <div class="fw-bold text-warning">${escapeHtml(d.code)} <span class="text-light">${escapeHtml(d.name)}</span></div>
+                                    <div class="text-secondary" style="font-size:0.72rem;">Batch: ${escapeHtml(d.batch || '-')}${d.project ? ` · <span class="text-info">${escapeHtml(d.project)}</span>` : ''}</div>
+                                </td>
+                                <td class="text-end fw-bold text-success">${fmt(d.zmmTotal)}</td>
+                                <td class="text-end fw-bold">${fmt(d.bayQty)}</td>
+                                <td class="text-end"><span class="badge bg-danger">+${fmt(d.diff)}</span></td>
+                                <td>${d.bays.map(([loc, q]) => `<button type="button" class="btn btn-xs btn-outline-warning py-0 px-1 me-1 mb-1" style="font-size:0.7rem;" onclick="bootstrap.Modal.getInstance(document.getElementById('w3dZmmDiffModal')).hide(); Warehouse3D.focusBayEntry('${escapeJsStr(loc)}', null, true);">${escapeHtml(loc)} (${fmt(q)})</button>`).join('')}</td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+        }
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     function formatMasterSelectOption(state) {
@@ -2989,18 +3137,20 @@ window.Warehouse3D = (function () {
                 return;
             }
         } else {
-            // Ràng buộc cứng theo số lượng tồn ZMM07
+            // Ràng buộc cứng theo số lượng tồn ZMM07 + hiện ô cảnh báo chi tiết thép & số lượng lệch
             const oldLayerQty = (mode === 'update' && editingLayerIdx >= 0)
                 ? (parseFloat((getBayItemsByLabel(fromLoc)[editingLayerIdx] || {}).qty) || 0)
                 : 0;
             const st = getZmm07StockStatus({ code, batch, project }, null, oldLayerQty);
             if (st.enforced) {
+                updateBayAllocZmmBanner({ code, name, batch, project }, mode, oldLayerQty, qty);
                 if (!st.found || st.zmmTotal <= 0) {
-                    showAppToast(`Mã ${code} (${batch || '-'}) không có tồn kho trên ZMM07 — không thể phân bổ!`, 'danger');
+                    showAppToast(`Cảnh báo lệch ZMM07: ${code} (${name || batch || '-'}) không có tồn ZMM07 (lệch +${fmt(qty)})!`, 'danger');
                     return;
                 }
                 if (qty > st.available + 0.001) {
-                    showAppToast(`Vượt tồn ZMM07! Tồn ZMM07: ${fmt(st.zmmTotal)}, đã xếp bãi: ${fmt(st.allocatedAll)}, tối đa chỉ được ${mode === 'update' ? 'đặt' : 'thêm'} ${fmt(st.available)}!`, 'danger');
+                    const diff = roundQty(qty - st.available, 3);
+                    showAppToast(`Cảnh báo lệch ZMM07: ${code} vượt +${fmt(diff)} ${st.unit} so với tồn ZMM07 (${fmt(st.zmmTotal)})!`, 'danger');
                     return;
                 }
             }
@@ -3806,7 +3956,23 @@ window.Warehouse3D = (function () {
             }
         });
 
-        body.innerHTML = `<div class="row g-3">
+        // Ô cảnh báo chi tiết các loại thép đang nhập vượt tồn ZMM07 trong modal STT nhanh
+        const overItems = seqTypes.map((t, i) => {
+            const used = seqUsed(i);
+            const over = (t.zmmEnforced && used > t.maxAllowed) ? (used - t.maxAllowed) : 0;
+            return { t, used, over };
+        }).filter(x => x.over > 0);
+        const seqOverAlertHtml = overItems.length > 0
+            ? `<div id="seqZmmOverAlert" class="alert alert-danger py-2 px-3 mb-3 small">
+                <div class="fw-bold mb-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>CẢNH BÁO VƯỢT SỐ LƯỢNG TỒN ZMM07 (${overItems.length} loại thép):</div>
+                ${overItems.map(({ t, used, over }) => `<div class="d-flex justify-content-between align-items-center flex-wrap gap-1 border-top border-danger border-opacity-25 pt-1 mt-1">
+                    <span><b>${escapeHtml(t.tpl.code)}</b> · ${escapeHtml(t.tpl.name)} <small>(${escapeHtml(t.tpl.batch || '-')}${t.tpl.project ? ` · ${escapeHtml(t.tpl.project)}` : ''})</small></span>
+                    <span>ZMM07: <b>${fmt(t.zmmTotal)}</b> · Đang xếp ô này: <b>${used}</b> (Ô khác: ${fmt(t.otherBaysQty)}) · <span class="badge bg-danger">Lệch vượt: +${over} tờ</span></span>
+                </div>`).join('')}
+               </div>`
+            : '';
+
+        body.innerHTML = `${seqOverAlertHtml}<div class="row g-3">
             <div class="col-lg-5">
                 <div class="seq-panel-title"><i class="fa-solid fa-plus-circle text-success me-1"></i>Thêm loại thép vào ô (chọn nhiều loại)</div>
                 <div class="mb-2">
@@ -4210,6 +4376,6 @@ window.Warehouse3D = (function () {
         closeInspector, toggleAutoRotate, toggleHeatmap, toggleFullscreen,
         highlightSheetIn3D, setInspectorTab, toggleSttDirection, setSttJumpFilter, showAllInspectorSheets, moveStackLayer,
         openSeqEditor, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
-        openAddModal, openEditModal, openMoveModal, onMasterItemPicked, submitBayAllocation, deleteItemFromBay
+        openAddModal, openEditModal, openMoveModal, onMasterItemPicked, onBayAllocQtyInput, openZmmDiffModal, submitBayAllocation, deleteItemFromBay
     };
 })();
