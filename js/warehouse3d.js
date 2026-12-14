@@ -2276,15 +2276,17 @@ window.Warehouse3D = (function () {
                     </div>
                     <div class="d-flex flex-column gap-1">
                         ${typeSummaryList.map(tp => `
-                            <div class="d-flex justify-content-between align-items-center px-2 py-1 rounded-2" style="background:rgba(30,41,59,0.75); border-left:3px solid ${tp.color}; font-size:0.73rem;">
-                                <span class="text-light text-truncate me-2" title="${escapeHtml(tp.code)} · ${escapeHtml(tp.name)}${tp.project ? ` [${escapeHtml(tp.project)}]` : ''} (${escapeHtml(tp.batch || '-')})">
-                                    <strong class="text-white">${escapeHtml(tp.code)}</strong>
-                                    <span class="text-warning fw-bold ms-1">${tp.thickMm}mm</span>
-                                    ${tp.project ? `<span class="w3d-proj-tag ms-1">${escapeHtml(tp.project)}</span>` : ''}
-                                    ${tp.batch ? `<small class="text-secondary ms-1">(${escapeHtml(tp.batch)})</small>` : ''}
-                                    ${tp.tiersCount > 1 ? `<small class="text-info ms-1">· ${tp.tiersCount} tầng</small>` : ''}
-                                </span>
-                                <span class="badge fw-bold" style="background:rgba(250,204,21,0.16); color:#fde047; border:1px solid rgba(250,204,21,0.38); font-size:0.72rem;">${fmt(tp.plates)} tờ</span>
+                            <div class="d-flex justify-content-between align-items-center gap-2 px-2 py-1 rounded-2" style="background:rgba(30,41,59,0.78); border-left:3px solid ${tp.color}; font-size:0.75rem;" title="${escapeHtml(tp.code)} · ${escapeHtml(tp.name)}${tp.project ? ` [${escapeHtml(tp.project)}]` : ''} (${escapeHtml(tp.batch || '-')})">
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="d-flex align-items-center flex-wrap gap-1">
+                                        <strong class="text-white">${escapeHtml(tp.code)}</strong>
+                                        <span class="text-warning fw-bold">${tp.thickMm}mm</span>
+                                        <span class="badge bg-dark text-info border border-secondary border-opacity-50" style="font-size:0.68rem;">Lô: ${escapeHtml(tp.batch || '-')}</span>
+                                        ${tp.tiersCount > 1 ? `<small class="text-secondary">· ${tp.tiersCount} tầng</small>` : ''}
+                                    </div>
+                                    ${tp.project ? `<div class="mt-1"><span class="w3d-proj-tag" style="max-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(tp.project)}</span></div>` : ''}
+                                </div>
+                                <span class="badge fw-bold flex-shrink-0" style="background:rgba(250,204,21,0.16); color:#fde047; border:1px solid rgba(250,204,21,0.38); font-size:0.75rem;">${fmt(tp.plates)} tờ</span>
                             </div>
                         `).join('')}
                     </div>
