@@ -1371,13 +1371,13 @@ window.Warehouse3D = (function () {
     function parsePlateThicknessMm(name) {
         const s = String(name || '');
         const m1 = s.match(/(\d+(?:\.\d+)?)\s*mm/i);
-        if (m1) return Math.min(80, Math.max(4, parseFloat(m1[1])));
+        if (m1) return Math.min(300, Math.max(1, parseFloat(m1[1])));
         const m2 = s.match(/t[ấa]m\s*(\d+(?:\.\d+)?)\s*[x×]/i);
-        if (m2) return Math.min(80, Math.max(4, parseFloat(m2[1])));
+        if (m2) return Math.min(300, Math.max(1, parseFloat(m2[1])));
         const m3 = s.match(/[x×]\s*(\d+(?:\.\d+)?)(?:\s|$)/i);
         if (m3) {
             const v = parseFloat(m3[1]);
-            if (v >= 3 && v <= 60) return v;
+            if (v >= 1 && v <= 300) return v;
         }
         return 12; // Mặc định 12mm nếu không ghi rõ độ dày
     }
