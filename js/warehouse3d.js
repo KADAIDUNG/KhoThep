@@ -3901,28 +3901,34 @@ window.Warehouse3D = (function () {
         const existingKeys = new Set(seqTypes.map(t => seqTypeKey(t.tpl)));
         const shown = groupsArr.slice(0, 18);
         box.innerHTML = shown.map(g => `
-            <div class="p-2 rounded-2 mb-1" style="background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.22);">
-                <div class="d-flex align-items-center flex-wrap gap-1 mb-1" style="font-size:0.75rem;">
-                    <strong class="text-warning">${escapeHtml(g.code)}</strong>
-                    <span class="badge bg-secondary" style="font-size:0.65rem;">${g.thick}mm</span>
-                    <span class="text-light text-truncate" style="max-width:210px;" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</span>
-                    ${g.project ? `<span class="w3d-proj-tag" style="font-size:0.64rem;">${escapeHtml(g.project)}</span>` : ''}
+            <div class="p-2 rounded-2 mb-2 shadow-sm" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; border-left:4px solid #f97316;">
+                <div class="d-flex align-items-center flex-wrap gap-1 mb-1" style="font-size:0.78rem;">
+                    <strong style="color:#b91c1c; font-family:'JetBrains Mono',monospace;">${escapeHtml(g.code)}</strong>
+                    <span class="badge" style="background:#f97316; color:#ffffff; font-size:0.68rem;">${g.thick}mm</span>
+                    <span class="fw-bold text-truncate" style="max-width:210px; color:#0f172a;" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</span>
+                    ${g.project ? `<span class="badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; font-size:0.66rem; font-weight:700;">${escapeHtml(g.project)}</span>` : ''}
                 </div>
                 <div class="d-flex flex-wrap gap-1">
                     ${g.entries.map(({ m, idx, st, maxBay }) => {
                         const b = String(m.batch || '-').trim() || '-';
                         const already = existingKeys.has(seqTypeKey(m));
                         const remTxt = st.enforced ? `Còn ${maxBay}` : 'Thêm';
-                        const btnCls = already
-                            ? 'btn-outline-info'
-                            : (maxBay > 0 ? 'btn-outline-success' : 'btn-outline-secondary');
-                        return `<button type="button" class="btn btn-sm ${btnCls} py-0 px-2" style="font-size:0.7rem;" ${st.enforced && maxBay <= 0 ? 'disabled' : ''} onclick="Warehouse3D.seqPickMaster(${idx})" title="Bấm 1 chạm để thêm lô ${escapeHtml(b)} (ZMM07: ${fmt(st.zmmTotal)})">
-                            <i class="fa-solid ${already ? 'fa-check' : 'fa-plus'} me-1"></i>Lô <b>${escapeHtml(b)}</b> <span class="opacity-75">(${remTxt})</span>
+                        const isDis = st.enforced && maxBay <= 0;
+                        const btnStyle = isDis
+                            ? 'background:#f1f5f9; color:#94a3b8; border:1px solid #cbd5e1;'
+                            : (already
+                                ? 'background:#eff6ff; color:#1d4ed8; border:1.5px solid #3b82f6;'
+                                : 'background:#ecfdf5; color:#065f46; border:1.5px solid #10b981;');
+                        const badgeStyle = isDis
+                            ? 'background:#cbd5e1; color:#475569;'
+                            : (already ? 'background:#2563eb; color:#ffffff;' : 'background:#059669; color:#ffffff;');
+                        return `<button type="button" class="btn btn-sm py-1 px-2 d-inline-flex align-items-center gap-1" style="font-size:0.72rem; font-weight:700; border-radius:8px; ${btnStyle}" ${isDis ? 'disabled' : ''} onclick="Warehouse3D.seqPickMaster(${idx})" title="Bấm 1 chạm để thêm lô ${escapeHtml(b)} (ZMM07: ${fmt(st.zmmTotal)})">
+                            <i class="fa-solid ${already ? 'fa-check' : 'fa-plus'}"></i><span>Lô ${escapeHtml(b)}</span><span class="badge rounded-pill" style="font-size:0.65rem; ${badgeStyle}">${remTxt}</span>
                         </button>`;
                     }).join('')}
                 </div>
             </div>
-        `).join('') + (groupsArr.length > shown.length ? `<div class="text-center text-secondary small py-1">Còn ${groupsArr.length - shown.length} loại thép khác — gõ thêm Mã VT / độ dày để lọc nhanh...</div>` : '');
+        `).join('') + (groupsArr.length > shown.length ? `<div class="text-center small py-1 fw-semibold" style="color:#cbd5e1;">Còn ${groupsArr.length - shown.length} loại thép khác — gõ thêm Mã VT / độ dày / lô để lọc nhanh...</div>` : '');
     }
 
     function seqPickMaster(idxStr) {
@@ -4087,18 +4093,18 @@ window.Warehouse3D = (function () {
                 <div class="row g-1 mb-2">
                     <div class="col-7">
                         <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-dark border-secondary text-secondary px-2"><i class="fa-solid fa-search"></i></span>
-                            <input type="text" id="seqSmartSearch" class="form-control bg-dark text-light border-secondary" value="${escapeHtml(seqSearchQuery)}" placeholder="Mã VT, 12mm, dự án..." oninput="Warehouse3D.seqOnSearchInput(this.value)">
+                            <span class="input-group-text px-2" style="background:#fff7ed; border-color:#fdba74; color:#ea580c;"><i class="fa-solid fa-search"></i></span>
+                            <input type="text" id="seqSmartSearch" class="form-control fw-bold" style="background:#ffffff; color:#0f172a; border-color:#fdba74;" value="${escapeHtml(seqSearchQuery)}" placeholder="Mã VT, 12mm, dự án..." oninput="Warehouse3D.seqOnSearchInput(this.value)">
                         </div>
                     </div>
                     <div class="col-5">
                         <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-dark border-secondary text-info px-2"><i class="fa-solid fa-tag"></i></span>
-                            <input type="text" id="seqBatchSearch" class="form-control bg-dark text-info border-secondary" value="${escapeHtml(seqBatchQuery)}" placeholder="Tìm lô (2X12)..." oninput="Warehouse3D.seqOnBatchSearchInput(this.value)">
+                            <span class="input-group-text px-2" style="background:#eff6ff; border-color:#93c5fd; color:#2563eb;"><i class="fa-solid fa-tag"></i></span>
+                            <input type="text" id="seqBatchSearch" class="form-control fw-bold" style="background:#ffffff; color:#1d4ed8; border-color:#93c5fd;" value="${escapeHtml(seqBatchQuery)}" placeholder="Tìm lô (2X12)..." oninput="Warehouse3D.seqOnBatchSearchInput(this.value)">
                         </div>
                     </div>
                 </div>
-                <div id="seqSearchResults" class="mb-3" style="max-height:200px; overflow-y:auto; padding-right:2px;"></div>
+                <div id="seqSearchResults" class="mb-3 p-1 rounded-2" style="max-height:225px; overflow-y:auto; background:rgba(255,255,255,0.06);"></div>
                 <div class="seq-panel-title"><i class="fa-solid fa-boxes-stacked me-1"></i>Các loại thép đang dùng (bấm để xếp lên trên)</div>
                 <div class="seq-palette">${palette}</div>
                 <div class="seq-panel-title mt-3"><i class="fa-solid fa-keyboard me-1"></i>Gõ nhanh thứ tự (từ ĐÁY lên)</div>
