@@ -3776,6 +3776,7 @@ window.Warehouse3D = (function () {
         if (!rec) return;
         ensureSeqModal();
         seqBayId = bayId;
+        seqSelectedBatch = '';
         seqTypes = [];
         seqRuns = [];
         const keyIdx = new Map();
@@ -3811,6 +3812,12 @@ window.Warehouse3D = (function () {
         document.getElementById('seqEditorTitle').innerHTML = `<i class="fa-solid fa-wand-magic-sparkles me-2"></i>Nhập &amp; Sắp xếp STT nhanh — Ô ${escapeHtml(rec.label)}`;
         renderSeqEditor();
         bootstrap.Modal.getOrCreateInstance(document.getElementById('seqEditorModal')).show();
+    }
+
+    let seqSelectedBatch = '';
+    function seqSetBatchFilter(val) {
+        seqSelectedBatch = String(val || '').trim();
+        renderSeqEditor();
     }
 
     function seqPickMaster(idxStr) {
@@ -3946,12 +3953,30 @@ window.Warehouse3D = (function () {
         const bar = seqRuns.map(r => `<div style="flex:${r.n}; background:${seqTypes[r.t].color};" title="${seqTypes[r.t].letter} × ${r.n}"></div>`).join('');
         const letters = seqTypes.map(t => `${t.letter}=${t.thick}mm`).join(', ');
 
-        // Tạo options chọn nhanh thép tấm từ danh mục ZMM07 (kèm Dự án ngay cạnh tên thép)
+        // Tạo dropdown lọc Lô (Batch) & options chọn nhanh thép tấm từ danh mục ZMM07
         const masterList = (typeof masterItemsData !== 'undefined' && Array.isArray(masterItemsData)) ? masterItemsData : [];
+        const batchCounts = new Map();
+        const seenForBatch = new Set();
+        masterList.forEach(m => {
+            if (isStructuralSteelItem(m)) return;
+            const k = seqTypeKey(m);
+            if (seenForBatch.has(k)) return;
+            seenForBatch.add(k);
+            const b = String(m.batch || '').trim();
+            if (b) batchCounts.set(b, (batchCounts.get(b) || 0) + 1);
+        });
+        const sortedBatches = Array.from(batchCounts.keys()).sort((a, b) => a.localeCompare(b, 'vi'));
+        let batchOpts = `<option value="">-- Lọc theo Lô / Batch (Tất cả ${sortedBatches.length} lô) --</option>`;
+        sortedBatches.forEach(b => {
+            const sel = seqSelectedBatch === b ? 'selected' : '';
+            batchOpts += `<option value="${escapeHtml(b)}" ${sel}>Lô: ${escapeHtml(b)} (${batchCounts.get(b)} loại)</option>`;
+        });
+
         const seenPlateMasters = new Set();
-        let masterOpts = '<option value="">+ Chọn thêm loại thép tấm từ danh mục (ZMM07)...</option>';
+        let masterOpts = `<option value="">+ Chọn thêm loại thép tấm${seqSelectedBatch ? ` (Lô ${escapeHtml(seqSelectedBatch)})` : ' từ danh mục (ZMM07)'}...</option>`;
         masterList.forEach((m, i) => {
             if (!isStructuralSteelItem(m)) {
+                if (seqSelectedBatch && String(m.batch || '').trim() !== seqSelectedBatch) return;
                 const k = seqTypeKey(m);
                 if (seenPlateMasters.has(k)) return;
                 seenPlateMasters.add(k);
@@ -3979,6 +4004,7 @@ window.Warehouse3D = (function () {
             <div class="col-lg-5">
                 <div class="seq-panel-title"><i class="fa-solid fa-plus-circle text-success me-1"></i>Thêm loại thép vào ô (chọn nhiều loại)</div>
                 <div class="mb-2">
+                    <select id="seqBatchFilter" class="form-select form-select-sm bg-dark text-info border-secondary mb-2" onchange="Warehouse3D.seqSetBatchFilter(this.value)">${batchOpts}</select>
                     <select id="seqMasterPicker" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="Warehouse3D.seqPickMaster(this.value)">${masterOpts}</select>
                 </div>
                 <div class="seq-panel-title"><i class="fa-solid fa-boxes-stacked me-1"></i>Các loại thép đang dùng (bấm để xếp lên trên)</div>
@@ -4004,6 +4030,11 @@ window.Warehouse3D = (function () {
         </div>`;
 
         if (window.jQuery && $.fn.select2) {
+            const $batchSel = $('#seqBatchFilter');
+            $batchSel.select2({
+                dropdownParent: $('#seqEditorModal'),
+                width: '100%'
+            });
             const $sel = $('#seqMasterPicker');
             $sel.select2({
                 dropdownParent: $('#seqEditorModal'),
@@ -4378,7 +4409,7 @@ window.Warehouse3D = (function () {
         focusBayEntry, selectBay, inspectExternalZone,
         closeInspector, toggleAutoRotate, toggleHeatmap, toggleFullscreen,
         highlightSheetIn3D, setInspectorTab, toggleSttDirection, setSttJumpFilter, showAllInspectorSheets, moveStackLayer,
-        openSeqEditor, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
+        openSeqEditor, seqSetBatchFilter, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
         openAddModal, openEditModal, openMoveModal, onMasterItemPicked, onBayAllocQtyInput, openZmmDiffModal, submitBayAllocation, deleteItemFromBay
     };
 })();
