@@ -3777,6 +3777,7 @@ window.Warehouse3D = (function () {
         ensureSeqModal();
         seqBayId = bayId;
         seqSearchQuery = '';
+        seqBatchQuery = '';
         seqOnlyAvail = true;
         seqTypes = [];
         seqRuns = [];
@@ -3816,6 +3817,7 @@ window.Warehouse3D = (function () {
     }
 
     let seqSearchQuery = '';
+    let seqBatchQuery = '';
     let seqOnlyAvail = true;
     function seqSteelGroupKey(m) {
         return `${String(m.code || '').trim().toUpperCase()}|${String(m.name || '').trim().toUpperCase()}|${normProjKey(m.project)}`;
@@ -3823,6 +3825,11 @@ window.Warehouse3D = (function () {
 
     function seqOnSearchInput(val) {
         seqSearchQuery = String(val || '');
+        renderSeqSearchResults();
+    }
+
+    function seqOnBatchSearchInput(val) {
+        seqBatchQuery = String(val || '');
         renderSeqSearchResults();
     }
 
@@ -3848,6 +3855,8 @@ window.Warehouse3D = (function () {
 
         const q = String(seqSearchQuery || '').trim().toLowerCase();
         const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+        const bq = String(seqBatchQuery || '').trim().toLowerCase();
+        const bTerms = bq ? bq.split(/\s+/).filter(Boolean) : [];
 
         const steelGroups = new Map();
         const seenKeys = new Set();
@@ -3864,6 +3873,10 @@ window.Warehouse3D = (function () {
             if (terms.length > 0) {
                 const hay = `${m.code || ''} ${m.name || ''} ${m.batch || ''} ${m.project || ''}`.toLowerCase();
                 if (!terms.every(tm => hay.includes(tm))) return;
+            }
+            if (bTerms.length > 0) {
+                const bHay = String(m.batch || '').toLowerCase();
+                if (!bTerms.every(tm => bHay.includes(tm))) return;
             }
 
             const gKey = seqSteelGroupKey(m);
@@ -4071,10 +4084,19 @@ window.Warehouse3D = (function () {
                         <input type="checkbox" class="form-check-input m-0" ${seqOnlyAvail ? 'checked' : ''} onchange="Warehouse3D.seqToggleOnlyAvail(this.checked)"> Còn tồn ZMM07
                     </label>
                 </div>
-                <div class="input-group input-group-sm mb-2">
-                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
-                    <input type="text" id="seqSmartSearch" class="form-control bg-dark text-light border-secondary" value="${escapeHtml(seqSearchQuery)}" placeholder="Gõ mã VT, độ dày (10mm), dự án hoặc lô..." oninput="Warehouse3D.seqOnSearchInput(this.value)">
-                    ${seqSearchQuery ? `<button type="button" class="btn btn-outline-secondary" onclick="Warehouse3D.seqOnSearchInput(''); document.getElementById('seqSmartSearch').value='';"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                <div class="row g-1 mb-2">
+                    <div class="col-7">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-dark border-secondary text-secondary px-2"><i class="fa-solid fa-search"></i></span>
+                            <input type="text" id="seqSmartSearch" class="form-control bg-dark text-light border-secondary" value="${escapeHtml(seqSearchQuery)}" placeholder="Mã VT, 12mm, dự án..." oninput="Warehouse3D.seqOnSearchInput(this.value)">
+                        </div>
+                    </div>
+                    <div class="col-5">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-dark border-secondary text-info px-2"><i class="fa-solid fa-tag"></i></span>
+                            <input type="text" id="seqBatchSearch" class="form-control bg-dark text-info border-secondary" value="${escapeHtml(seqBatchQuery)}" placeholder="Tìm lô (2X12)..." oninput="Warehouse3D.seqOnBatchSearchInput(this.value)">
+                        </div>
+                    </div>
                 </div>
                 <div id="seqSearchResults" class="mb-3" style="max-height:200px; overflow-y:auto; padding-right:2px;"></div>
                 <div class="seq-panel-title"><i class="fa-solid fa-boxes-stacked me-1"></i>Các loại thép đang dùng (bấm để xếp lên trên)</div>
@@ -4466,7 +4488,7 @@ window.Warehouse3D = (function () {
         focusBayEntry, selectBay, inspectExternalZone,
         closeInspector, toggleAutoRotate, toggleHeatmap, toggleFullscreen,
         highlightSheetIn3D, setInspectorTab, toggleSttDirection, setSttJumpFilter, showAllInspectorSheets, moveStackLayer,
-        openSeqEditor, seqOnSearchInput, seqToggleOnlyAvail, seqAddCustom, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
+        openSeqEditor, seqOnSearchInput, seqOnBatchSearchInput, seqToggleOnlyAvail, seqAddCustom, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
         openAddModal, openEditModal, openMoveModal, onMasterItemPicked, onBayAllocQtyInput, openZmmDiffModal, submitBayAllocation, deleteItemFromBay
     };
 })();
