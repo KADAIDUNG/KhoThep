@@ -95,7 +95,8 @@ window.Warehouse3D = (function () {
     const WH_CENTER_X = (COL_X[0] + COL_X[1]) / 2;  // -5.0m
 
     function normalizeLocKey(str) {
-        return String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+        const s = String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+        return s.replace(/^B-(\d+)$/, 'B1-$1');
     }
 
     // ==================== PHOTOREALISTIC PROCEDURAL PBR MAPS ====================
@@ -1876,11 +1877,11 @@ window.Warehouse3D = (function () {
         // 1. Ô ĐEN REMAIN ở hàng trên cùng bên trái (row 0)
         addBay({ id: 'REMAIN', zone: 'REMAIN', label: 'REMAIN', x: (COL_X[0] + COL_X[1]) / 2, z: rowToZ(0), w: BAY_W * 2 + GAP_X, d: BAY_D, items: [...takePlateItems('REMAIN')] });
 
-        // 2. BÊN TRÁI (B2 ngoài & B sát lối đi giữa): Dồn B-1..B-10 & B2-1..B2-10 lên r=1..10 (bỏ B-11, B2-11, B-12, B2-12)
+        // 2. BÊN TRÁI (B2 ngoài & B1 sát lối đi giữa): Dồn B1-1..B1-10 & B2-1..B2-10 lên r=1..10 (bỏ B1-11, B2-11, B1-12, B2-12)
         for (let r = 1; r <= 10; r++) {
             const num = 11 - r;
             addBay({ id: `B2-${num}`, zone: 'TAM_LEFT', label: `B2-${num}`, x: COL_X[0], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B2-${num}`) });
-            addBay({ id: `B-${num}`, zone: 'TAM_LEFT', label: `B-${num}`, x: COL_X[1], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B-${num}`) });
+            addBay({ id: `B1-${num}`, zone: 'TAM_LEFT', label: `B1-${num}`, x: COL_X[1], z: rowToZ(r), w: BAY_W, d: BAY_D, items: takePlateItems(`B1-${num}`) });
         }
 
         for (let r = 0; r < 13; r++) {
@@ -1963,7 +1964,7 @@ window.Warehouse3D = (function () {
 
         const a1Ids = [], a2Ids = [], bIds = [], b2Ids = [], structIds = [];
         for (let i = 1; i <= 13; i++) { a1Ids.push(`A1-${i}`); a2Ids.push(`A2-${i}`); }
-        for (let i = 1; i <= 10; i++) { bIds.push(`B-${i}`); b2Ids.push(`B2-${i}`); }
+        for (let i = 1; i <= 10; i++) { bIds.push(`B1-${i}`); b2Ids.push(`B2-${i}`); }
         bayRecords.forEach((rec, id) => { if (rec.zone === 'HINH_YARD') structIds.push(id); });
 
         const extChips = [makeBayChip('REMAIN')];
@@ -1978,7 +1979,7 @@ window.Warehouse3D = (function () {
         const groups = [
             { label: 'Tấm A1:', html: a1Ids.map(makeBayChip).join('') },
             { label: 'Tấm A2:', html: a2Ids.map(makeBayChip).join('') },
-            { label: 'Tấm B:', html: bIds.map(makeBayChip).join('') },
+            { label: 'Tấm B1:', html: bIds.map(makeBayChip).join('') },
             { label: 'Tấm B2:', html: b2Ids.map(makeBayChip).join('') }
         ];
         if (structIds.length > 0) {
@@ -2513,7 +2514,7 @@ window.Warehouse3D = (function () {
         const locs = [];
         for (let i = 1; i <= 13; i++) locs.push(`A1-${i}`);
         for (let i = 1; i <= 13; i++) locs.push(`A2-${i}`);
-        for (let i = 1; i <= 10; i++) locs.push(`B-${i}`);
+        for (let i = 1; i <= 10; i++) locs.push(`B1-${i}`);
         for (let i = 1; i <= 10; i++) locs.push(`B2-${i}`);
         locs.push('REMAIN');
         otherZonesMap.forEach((_, k) => { if (!locs.includes(k)) locs.push(k); });
@@ -3336,7 +3337,7 @@ window.Warehouse3D = (function () {
         if (id.startsWith('A1-')) return 'Dãy A1 (Phải)';
         if (id.startsWith('A2-')) return 'Dãy A2 (Phải)';
         if (id.startsWith('B2-')) return 'Dãy B2 (Trái)';
-        if (id.startsWith('B-')) return 'Dãy B (Trái)';
+        if (id.startsWith('B1-') || id.startsWith('B-')) return 'Dãy B1 (Trái)';
         return 'Bãi Phụ';
     }
 
