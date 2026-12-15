@@ -3776,7 +3776,8 @@ window.Warehouse3D = (function () {
         if (!rec) return;
         ensureSeqModal();
         seqBayId = bayId;
-        seqSelectedSteelKey = '';
+        seqSearchQuery = '';
+        seqOnlyAvail = true;
         seqTypes = [];
         seqRuns = [];
         const keyIdx = new Map();
@@ -3814,14 +3815,101 @@ window.Warehouse3D = (function () {
         bootstrap.Modal.getOrCreateInstance(document.getElementById('seqEditorModal')).show();
     }
 
-    let seqSelectedSteelKey = '';
+    let seqSearchQuery = '';
+    let seqOnlyAvail = true;
     function seqSteelGroupKey(m) {
         return `${String(m.code || '').trim().toUpperCase()}|${String(m.name || '').trim().toUpperCase()}|${normProjKey(m.project)}`;
     }
 
-    function seqSelectSteelGroup(groupKey) {
-        seqSelectedSteelKey = String(groupKey || '').trim();
-        renderSeqEditor();
+    function seqOnSearchInput(val) {
+        seqSearchQuery = String(val || '');
+        renderSeqSearchResults();
+    }
+
+    function seqToggleOnlyAvail(checked) {
+        seqOnlyAvail = !!checked;
+        renderSeqSearchResults();
+    }
+
+    function seqAddCustom(t) {
+        const inp = document.getElementById(`seqCustomQty_${t}`);
+        if (!inp) return;
+        const n = parseInt(inp.value, 10) || 0;
+        if (n <= 0) { inp.focus(); return; }
+        seqAdd(t, n);
+    }
+
+    function renderSeqSearchResults() {
+        const box = document.getElementById('seqSearchResults');
+        if (!box) return;
+        const masterList = (typeof masterItemsData !== 'undefined' && Array.isArray(masterItemsData)) ? masterItemsData : [];
+        const curRec = bayRecords.get(seqBayId);
+        const curLocName = curRec ? (curRec.origLoc || curRec.label) : null;
+
+        const q = String(seqSearchQuery || '').trim().toLowerCase();
+        const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+        const steelGroups = new Map();
+        const seenKeys = new Set();
+        masterList.forEach((m, i) => {
+            if (isStructuralSteelItem(m)) return;
+            const fullKey = seqTypeKey(m);
+            if (seenKeys.has(fullKey)) return;
+            seenKeys.add(fullKey);
+
+            const st = getZmm07StockStatus(m, curLocName);
+            const maxBay = st.enforced ? Math.max(0, Math.floor(st.maxForBay + 1e-6)) : Infinity;
+            if (seqOnlyAvail && st.enforced && maxBay <= 0) return;
+
+            if (terms.length > 0) {
+                const hay = `${m.code || ''} ${m.name || ''} ${m.batch || ''} ${m.project || ''}`.toLowerCase();
+                if (!terms.every(tm => hay.includes(tm))) return;
+            }
+
+            const gKey = seqSteelGroupKey(m);
+            if (!steelGroups.has(gKey)) {
+                steelGroups.set(gKey, {
+                    code: String(m.code || '').trim(),
+                    name: String(m.name || '').trim(),
+                    project: String(m.project || '').trim(),
+                    thick: parsePlateThicknessMm(m.name),
+                    entries: []
+                });
+            }
+            steelGroups.get(gKey).entries.push({ m, idx: i, st, maxBay });
+        });
+
+        const groupsArr = Array.from(steelGroups.values());
+        if (groupsArr.length === 0) {
+            box.innerHTML = `<div class="text-center text-secondary py-2 small">Không tìm thấy mã thép tấm nào khớp${seqOnlyAvail ? ' (đang ẩn mã đã xếp hết tồn ZMM07)' : ''}.</div>`;
+            return;
+        }
+
+        const existingKeys = new Set(seqTypes.map(t => seqTypeKey(t.tpl)));
+        const shown = groupsArr.slice(0, 18);
+        box.innerHTML = shown.map(g => `
+            <div class="p-2 rounded-2 mb-1" style="background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.22);">
+                <div class="d-flex align-items-center flex-wrap gap-1 mb-1" style="font-size:0.75rem;">
+                    <strong class="text-warning">${escapeHtml(g.code)}</strong>
+                    <span class="badge bg-secondary" style="font-size:0.65rem;">${g.thick}mm</span>
+                    <span class="text-light text-truncate" style="max-width:210px;" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</span>
+                    ${g.project ? `<span class="w3d-proj-tag" style="font-size:0.64rem;">${escapeHtml(g.project)}</span>` : ''}
+                </div>
+                <div class="d-flex flex-wrap gap-1">
+                    ${g.entries.map(({ m, idx, st, maxBay }) => {
+                        const b = String(m.batch || '-').trim() || '-';
+                        const already = existingKeys.has(seqTypeKey(m));
+                        const remTxt = st.enforced ? `Còn ${maxBay}` : 'Thêm';
+                        const btnCls = already
+                            ? 'btn-outline-info'
+                            : (maxBay > 0 ? 'btn-outline-success' : 'btn-outline-secondary');
+                        return `<button type="button" class="btn btn-sm ${btnCls} py-0 px-2" style="font-size:0.7rem;" ${st.enforced && maxBay <= 0 ? 'disabled' : ''} onclick="Warehouse3D.seqPickMaster(${idx})" title="Bấm 1 chạm để thêm lô ${escapeHtml(b)} (ZMM07: ${fmt(st.zmmTotal)})">
+                            <i class="fa-solid ${already ? 'fa-check' : 'fa-plus'} me-1"></i>Lô <b>${escapeHtml(b)}</b> <span class="opacity-75">(${remTxt})</span>
+                        </button>`;
+                    }).join('')}
+                </div>
+            </div>
+        `).join('') + (groupsArr.length > shown.length ? `<div class="text-center text-secondary small py-1">Còn ${groupsArr.length - shown.length} loại thép khác — gõ thêm Mã VT / độ dày để lọc nhanh...</div>` : '');
     }
 
     function seqPickMaster(idxStr) {
@@ -3913,10 +4001,12 @@ window.Warehouse3D = (function () {
                         </div>
                         ${badgeHtml}
                     </div>
-                    <div class="d-flex gap-1 mt-2">
-                        <button type="button" class="btn btn-sm btn-outline-light flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},1)">+1</button>
-                        <button type="button" class="btn btn-sm btn-outline-light flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},5)">+5</button>
+                    <div class="d-flex align-items-center gap-1 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-light px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},1)">+1</button>
+                        <button type="button" class="btn btn-sm btn-outline-light px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},5)">+5</button>
                         ${btn3}
+                        <input type="number" id="seqCustomQty_${i}" class="form-control form-control-sm bg-dark text-warning border-secondary text-center fw-bold px-1" style="width:54px;" min="1" ${cap !== Infinity ? `max="${Math.max(1, rem)}"` : ''} placeholder="SL" ${dis} onkeydown="if(event.key==='Enter'){Warehouse3D.seqAddCustom(${i});}">
+                        <button type="button" class="btn btn-sm btn-success px-2 fw-bold" ${dis} onclick="Warehouse3D.seqAddCustom(${i})" title="Xếp đúng số lượng vừa gõ">Xếp</button>
                     </div>
                 </div>`;
             }).join('');
@@ -3957,54 +4047,6 @@ window.Warehouse3D = (function () {
         const bar = seqRuns.map(r => `<div style="flex:${r.n}; background:${seqTypes[r.t].color};" title="${seqTypes[r.t].letter} × ${r.n}"></div>`).join('');
         const letters = seqTypes.map(t => `${t.letter}=${t.thick}mm`).join(', ');
 
-        // Bước 1: Nhóm danh mục thép tấm ZMM07 theo (Mã VT + Tên + Dự án) để không lặp nhiều lô
-        const masterList = (typeof masterItemsData !== 'undefined' && Array.isArray(masterItemsData)) ? masterItemsData : [];
-        const steelGroups = new Map();
-        const seenMasterKeys = new Set();
-        masterList.forEach((m, i) => {
-            if (isStructuralSteelItem(m)) return;
-            const fullKey = seqTypeKey(m);
-            if (seenMasterKeys.has(fullKey)) return;
-            seenMasterKeys.add(fullKey);
-            const gKey = seqSteelGroupKey(m);
-            if (!steelGroups.has(gKey)) {
-                steelGroups.set(gKey, {
-                    key: gKey,
-                    code: String(m.code || '').trim(),
-                    name: String(m.name || '').trim(),
-                    project: String(m.project || '').trim(),
-                    entries: []
-                });
-            }
-            steelGroups.get(gKey).entries.push({ m, idx: i });
-        });
-
-        let steelOpts = '<option value="">1. Chọn loại thép tấm (ZMM07)...</option>';
-        steelGroups.forEach(g => {
-            const sel = seqSelectedSteelKey === g.key ? 'selected' : '';
-            const projPlain = g.project ? ` [${escapeHtml(g.project)}]` : '';
-            steelOpts += `<option value="${escapeHtml(g.key)}" data-code="${escapeHtml(g.code)}" data-name="${escapeHtml(g.name)}" data-proj="${escapeHtml(g.project)}" data-batch="${g.entries.length} lô" ${sel}>${escapeHtml(g.code)} | ${escapeHtml(g.name)}${projPlain} (${g.entries.length} lô)</option>`;
-        });
-
-        // Bước 2: Sau khi chọn thép -> hiện danh sách Lô (Batch) của riêng loại thép đó kèm tồn ZMM07
-        const curRec = bayRecords.get(seqBayId);
-        const curLocName = curRec ? (curRec.origLoc || curRec.label) : null;
-        const activeGroup = seqSelectedSteelKey ? steelGroups.get(seqSelectedSteelKey) : null;
-        let batchPickerOpts = '';
-        if (activeGroup) {
-            batchPickerOpts = `<option value="">2. Chọn Lô (Batch) của ${escapeHtml(activeGroup.code)} (${activeGroup.entries.length} lô)...</option>`;
-            activeGroup.entries.forEach(({ m, idx }) => {
-                const b = String(m.batch || '-').trim() || '-';
-                const st = getZmm07StockStatus(m, curLocName);
-                const zmmStr = st.enforced ? fmt(st.zmmTotal) : '';
-                const remStr = st.enforced ? fmt(st.maxForBay) : '';
-                const stockTxt = st.enforced ? ` — ZMM07: ${zmmStr} · Tối đa ô này: ${remStr}` : '';
-                batchPickerOpts += `<option value="${idx}">Lô: ${escapeHtml(b)}${stockTxt}</option>`;
-            });
-        } else {
-            batchPickerOpts = '<option value="">2. Vui lòng chọn loại thép ở trên trước...</option>';
-        }
-
         // Ô cảnh báo chi tiết các loại thép đang nhập vượt tồn ZMM07 trong modal STT nhanh
         const overItems = seqTypes.map((t, i) => {
             const used = seqUsed(i);
@@ -4023,11 +4065,18 @@ window.Warehouse3D = (function () {
 
         body.innerHTML = `${seqOverAlertHtml}<div class="row g-3">
             <div class="col-lg-5">
-                <div class="seq-panel-title"><i class="fa-solid fa-plus-circle text-success me-1"></i>Thêm loại thép vào ô (1. Chọn thép → 2. Chọn lô)</div>
-                <div class="mb-2 d-flex flex-column gap-2">
-                    <select id="seqSteelPicker" class="form-select form-select-sm bg-dark text-light border-secondary" onchange="Warehouse3D.seqSelectSteelGroup(this.value)">${steelOpts}</select>
-                    <select id="seqBatchPicker" class="form-select form-select-sm bg-dark text-info border-secondary" ${activeGroup ? '' : 'disabled'} onchange="Warehouse3D.seqPickMaster(this.value)">${batchPickerOpts}</select>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="seq-panel-title m-0"><i class="fa-solid fa-magnifying-glass text-warning me-1"></i>Tìm thép &amp; bấm 1 chạm chọn Lô</div>
+                    <label class="form-check-label small text-info d-flex align-items-center gap-1" style="font-size:0.7rem;cursor:pointer;">
+                        <input type="checkbox" class="form-check-input m-0" ${seqOnlyAvail ? 'checked' : ''} onchange="Warehouse3D.seqToggleOnlyAvail(this.checked)"> Còn tồn ZMM07
+                    </label>
                 </div>
+                <div class="input-group input-group-sm mb-2">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" id="seqSmartSearch" class="form-control bg-dark text-light border-secondary" value="${escapeHtml(seqSearchQuery)}" placeholder="Gõ mã VT, độ dày (10mm), dự án hoặc lô..." oninput="Warehouse3D.seqOnSearchInput(this.value)">
+                    ${seqSearchQuery ? `<button type="button" class="btn btn-outline-secondary" onclick="Warehouse3D.seqOnSearchInput(''); document.getElementById('seqSmartSearch').value='';"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                </div>
+                <div id="seqSearchResults" class="mb-3" style="max-height:200px; overflow-y:auto; padding-right:2px;"></div>
                 <div class="seq-panel-title"><i class="fa-solid fa-boxes-stacked me-1"></i>Các loại thép đang dùng (bấm để xếp lên trên)</div>
                 <div class="seq-palette">${palette}</div>
                 <div class="seq-panel-title mt-3"><i class="fa-solid fa-keyboard me-1"></i>Gõ nhanh thứ tự (từ ĐÁY lên)</div>
@@ -4050,20 +4099,7 @@ window.Warehouse3D = (function () {
             </div>
         </div>`;
 
-        if (window.jQuery && $.fn.select2) {
-            const $steelSel = $('#seqSteelPicker');
-            $steelSel.select2({
-                dropdownParent: $('#seqEditorModal'),
-                width: '100%',
-                templateResult: formatMasterSelectOption,
-                templateSelection: formatMasterSelectOption
-            });
-            const $batchSel = $('#seqBatchPicker');
-            $batchSel.select2({
-                dropdownParent: $('#seqEditorModal'),
-                width: '100%'
-            });
-        }
+        renderSeqSearchResults();
 
         const status = document.getElementById('seqEditorStatus');
         if (status) {
@@ -4430,7 +4466,7 @@ window.Warehouse3D = (function () {
         focusBayEntry, selectBay, inspectExternalZone,
         closeInspector, toggleAutoRotate, toggleHeatmap, toggleFullscreen,
         highlightSheetIn3D, setInspectorTab, toggleSttDirection, setSttJumpFilter, showAllInspectorSheets, moveStackLayer,
-        openSeqEditor, seqSelectSteelGroup, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
+        openSeqEditor, seqOnSearchInput, seqToggleOnlyAvail, seqAddCustom, seqPickMaster, seqAdd, seqRunAdjust, seqRunRemove, seqRunMove, seqClear, seqFillRest, seqApplyText, seqSave,
         openAddModal, openEditModal, openMoveModal, onMasterItemPicked, onBayAllocQtyInput, openZmmDiffModal, submitBayAllocation, deleteItemFromBay
     };
 })();
