@@ -4002,29 +4002,29 @@ window.Warehouse3D = (function () {
                         ? `<span class="badge ${rem > 0 ? 'bg-warning text-dark' : 'bg-success'}">${used}/${t.maxAllowed} · Còn ${Math.max(0, rem)}</span>`
                         : `<span class="badge bg-info text-dark">Đã xếp ${used} tờ</span>`);
                 const zmmSub = t.zmmEnforced
-                    ? `<div class="text-info" style="font-size:0.66rem;">ZMM07: <b>${fmt(t.zmmTotal)}</b> · Ô khác: <b>${fmt(t.otherBaysQty)}</b> · Tối đa ô này: <b>${t.maxAllowed}</b></div>`
+                    ? `<div style="font-size:0.71rem; color:#7dd3fc; font-weight:600;">ZMM07: <b class="text-white">${fmt(t.zmmTotal)}</b> · Ô khác: <b class="text-white">${fmt(t.otherBaysQty)}</b> · Tối đa ô này: <b style="color:#fde047;">${t.maxAllowed}</b></div>`
                     : '';
                 const btn3 = cap === Infinity
-                    ? `<button type="button" class="btn btn-sm btn-outline-warning flex-fill" onclick="Warehouse3D.seqAdd(${i},10)">+10</button>`
-                    : `<button type="button" class="btn btn-sm btn-outline-warning flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},-1)">+ Hết (${Math.max(0, rem)})</button>`;
-                return `<div class="seq-type ${rem <= 0 && !isOverZmm ? 'is-done' : ''}" style="--seg:${t.color}">
+                    ? `<button type="button" class="btn btn-sm btn-warning text-dark fw-bold flex-fill" onclick="Warehouse3D.seqAdd(${i},10)">+10</button>`
+                    : `<button type="button" class="btn btn-sm btn-warning text-dark fw-bold flex-fill" ${dis} onclick="Warehouse3D.seqAdd(${i},-1)">+ Hết (${Math.max(0, rem)})</button>`;
+                return `<div class="seq-type ${rem <= 0 && !isOverZmm ? 'is-done' : ''}" style="--seg:${t.color}; background:#1e293b; border-color:rgba(148,163,184,0.38);">
                     <div class="d-flex align-items-center gap-2">
                         <span class="seq-letter">${t.letter}</span>
                         <div class="flex-grow-1 min-w-0">
-                            <div class="fw-bold text-white text-truncate d-flex align-items-center gap-1" style="font-size:0.8rem;">
+                            <div class="fw-bold text-white text-truncate d-flex align-items-center gap-1" style="font-size:0.84rem;">
                                 <span>${t.thick}mm · ${escapeHtml(t.tpl.code)}</span>
                                 ${t.tpl.project ? `<span class="w3d-proj-tag text-truncate" style="max-width:145px;" title="${escapeHtml(t.tpl.project)}">${escapeHtml(t.tpl.project)}</span>` : ''}
                             </div>
-                            <div class="text-secondary text-truncate" style="font-size:0.7rem;" title="${escapeHtml(t.tpl.name)}${t.tpl.project ? ` [${escapeHtml(t.tpl.project)}]` : ''} (${escapeHtml(t.tpl.batch || '-')})">${escapeHtml(t.tpl.name)} · (${escapeHtml(t.tpl.batch || '-')})</div>
+                            <div class="text-truncate" style="font-size:0.74rem; color:#e2e8f0; font-weight:600;" title="${escapeHtml(t.tpl.name)}${t.tpl.project ? ` [${escapeHtml(t.tpl.project)}]` : ''} (${escapeHtml(t.tpl.batch || '-')})">${escapeHtml(t.tpl.name)} · <span style="color:#fde047;">Lô ${escapeHtml(t.tpl.batch || '-')}</span></div>
                             ${zmmSub}
                         </div>
                         ${badgeHtml}
                     </div>
                     <div class="d-flex align-items-center gap-1 mt-2">
-                        <button type="button" class="btn btn-sm btn-outline-light px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},1)">+1</button>
-                        <button type="button" class="btn btn-sm btn-outline-light px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},5)">+5</button>
+                        <button type="button" class="btn btn-sm btn-light text-dark fw-bold px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},1)">+1</button>
+                        <button type="button" class="btn btn-sm btn-light text-dark fw-bold px-2" ${dis} onclick="Warehouse3D.seqAdd(${i},5)">+5</button>
                         ${btn3}
-                        <input type="number" id="seqCustomQty_${i}" class="form-control form-control-sm bg-dark text-warning border-secondary text-center fw-bold px-1" style="width:54px;" min="1" ${cap !== Infinity ? `max="${Math.max(1, rem)}"` : ''} placeholder="SL" ${dis} onkeydown="if(event.key==='Enter'){Warehouse3D.seqAddCustom(${i});}">
+                        <input type="number" id="seqCustomQty_${i}" class="form-control form-control-sm text-center fw-bold px-1" style="width:58px; background:#ffffff; color:#0f172a; border:1.5px solid #94a3b8;" min="1" ${cap !== Infinity ? `max="${Math.max(1, rem)}"` : ''} placeholder="SL" ${dis} onkeydown="if(event.key==='Enter'){Warehouse3D.seqAddCustom(${i});}">
                         <button type="button" class="btn btn-sm btn-success px-2 fw-bold" ${dis} onclick="Warehouse3D.seqAddCustom(${i})" title="Xếp đúng số lượng vừa gõ">Xếp</button>
                     </div>
                 </div>`;
@@ -4050,7 +4050,7 @@ window.Warehouse3D = (function () {
                             <span>${rng}${tag}</span>
                             ${t.tpl.project ? `<span class="w3d-proj-tag text-truncate" style="max-width:165px;" title="${escapeHtml(t.tpl.project)}">${escapeHtml(t.tpl.project)}</span>` : ''}
                         </div>
-                        <div class="text-secondary text-truncate" style="font-size:0.7rem;" title="${escapeHtml(t.tpl.name)} (${escapeHtml(t.tpl.batch || '-')})">${t.thick}mm · ${escapeHtml(t.tpl.code)} · ${escapeHtml(t.tpl.name)} (${escapeHtml(t.tpl.batch || '-')})</div>
+                        <div class="text-truncate" style="font-size:0.73rem; color:#e2e8f0;" title="${escapeHtml(t.tpl.name)} (${escapeHtml(t.tpl.batch || '-')})">${t.thick}mm · ${escapeHtml(t.tpl.code)} · ${escapeHtml(t.tpl.name)} <span style="color:#fde047;">(${escapeHtml(t.tpl.batch || '-')})</span></div>
                     </div>
                     <div class="d-flex align-items-center gap-1">
                         <button type="button" class="btn btn-sm btn-dark py-0 px-2" onclick="Warehouse3D.seqRunAdjust(${idx},-1)">−</button>
