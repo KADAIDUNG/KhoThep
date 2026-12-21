@@ -3,6 +3,7 @@
 // ============================================================
 
 let currentAllocatingKey = null;
+let currentAllocatingCode = '';
 let currentAllocatingMaxQty = 0;
 
 // -------------------- TIẾN ĐỘ CẤP THÉP --------------------
@@ -261,6 +262,8 @@ function showProgressDetail(groupKey) {
             }
         }
 
+        const stockLocCount = new Set((rawActualInvData || []).filter(s => String(s.code || '').trim().toUpperCase() === String(item.code || '').trim().toUpperCase() && (parseFloat(s.qty) || 0) > 0).map(s => String(s.location || '').trim().toUpperCase()).filter(Boolean)).size;
+        const locBtnBadge = stockLocCount > 0 ? `<span class="badge bg-primary ms-1" style="font-size:0.65rem;">${stockLocCount} ô</span>` : '';
         return `<tr class="align-middle">
             <td class="text-center fw-bold text-dark">${escapeHtml(item.date)}</td>
             <td class="text-center text-nowrap">${lastUpdatedUI}</td>
@@ -276,10 +279,10 @@ function showProgressDetail(groupKey) {
                 <input type="text" id="colo-${item.uniqueKey}" class="form-control form-control-sm text-center border-secondary input-colo shadow-sm" placeholder="..." value="${escapeHtml(colO_text)}">
             </td>
             <td class="text-center">
-                <div class="input-group input-group-sm shadow-sm" style="min-width: 140px;">
+                <div class="input-group input-group-sm shadow-sm" style="min-width: 155px;">
                     <input type="text" id="loc-input-${item.uniqueKey}" class="form-control text-center border-secondary input-colp" placeholder="Vị trí..." value="${escapeHtml(item.colP || '')}">
-                    <button class="btn btn-outline-primary fw-bold px-2" type="button" onclick="openAllocationModal('${escapeJsStr(item.uniqueKey)}', '${escapeJsStr(item.code)}', ${maxInputQty}, ${item.progQty})" title="Chọn nhiều vị trí xuất">
-                        <i class="fa-solid fa-boxes-stacked"></i>
+                    <button class="btn btn-outline-primary fw-bold px-2 d-inline-flex align-items-center" type="button" onclick="openAllocationModal('${escapeJsStr(item.uniqueKey)}', '${escapeJsStr(item.code)}', ${maxInputQty}, ${item.progQty})" title="Chọn vị trí xuất từ tồn kho thực tế">
+                        <i class="fa-solid fa-boxes-stacked"></i>${locBtnBadge}
                     </button>
                 </div>
             </td>
@@ -454,8 +457,66 @@ function applyManualSync(uniqueKey, unit) {
 }
 
 // -------------------- MODAL PHÂN BỔ (ALLOCATION) --------------------
+function normAllocLocKey(str) {
+    const s = String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    return s.replace(/^B-(\d+)$/, 'B1-$1');
+}
+
+function getGroupedActualStockForCode(code) {
+    const targetCode = String(code || '').trim().toUpperCase();
+    const map = new Map();
+    (rawActualInvData || []).forEach(s => {
+        if (String(s.code || '').trim().toUpperCase() !== targetCode) return;
+        const loc = String(s.location || '').trim();
+        const q = parseFloat(s.qty) || 0;
+        if (!loc || q <= 0) return;
+        const batch = String(s.batch || '').trim();
+        const project = String(s.project || '').trim();
+        const k = `${normAllocLocKey(loc)}|${batch.toUpperCase()}|${project.toUpperCase()}`;
+        if (!map.has(k)) {
+            map.set(k, { location: loc, batch, project, qty: 0, name: s.name || '' });
+        }
+        map.get(k).qty = roundQty(map.get(k).qty + q, 3);
+    });
+    return Array.from(map.values());
+}
+
+function onAllocDropdownChange(selEl) {
+    const opt = selEl.options[selEl.selectedIndex];
+    const customInp = document.querySelector('.new-loc-input');
+    const batchTd = document.getElementById('allocNewRowBatch');
+    const projTd = document.getElementById('allocNewRowProj');
+    const stockTd = document.getElementById('allocNewRowStock');
+    const val = selEl.value;
+
+    if (val === '__CUSTOM__') {
+        if (customInp) { customInp.style.display = 'block'; customInp.focus(); }
+        if (batchTd) batchTd.innerHTML = '<small class="text-muted">Nhập tay</small>';
+        if (projTd) projTd.innerHTML = '<small class="text-muted">-</small>';
+        if (stockTd) { stockTd.className = 'text-center fw-bold text-secondary'; stockTd.textContent = '-'; }
+        return;
+    }
+    if (customInp) { customInp.style.display = 'none'; customInp.value = ''; }
+    if (!val || !opt) {
+        if (batchTd) batchTd.innerHTML = '<small class="text-muted">-</small>';
+        if (projTd) projTd.innerHTML = '<small class="text-muted">-</small>';
+        if (stockTd) { stockTd.className = 'text-center fw-bold text-secondary'; stockTd.textContent = '0'; }
+        return;
+    }
+    const b = opt.getAttribute('data-batch') || '-';
+    const p = opt.getAttribute('data-project') || '-';
+    const q = parseFloat(opt.getAttribute('data-qty')) || 0;
+    if (batchTd) batchTd.innerHTML = `<small class="bg-light border p-1 rounded fw-bold">${escapeHtml(b)}</small>`;
+    if (projTd) projTd.innerHTML = `<small class="text-muted">${escapeHtml(p)}</small>`;
+    if (stockTd) {
+        stockTd.className = `text-end fw-bold ${q > 0 ? 'text-success' : 'text-danger'}`;
+        stockTd.textContent = fmt(q);
+    }
+}
+
 function openAllocationModal(uniqueKey, code, requiredQty) {
     currentAllocatingKey = uniqueKey;
+    currentAllocatingCode = String(code || '').trim();
     const currentLocInput = document.getElementById(`loc-input-${uniqueKey}`);
     const currentLocStr = currentLocInput ? currentLocInput.value : "";
 
@@ -487,15 +548,17 @@ function openAllocationModal(uniqueKey, code, requiredQty) {
     let initialTotal = 0;
     const shownLocs = new Set();
 
-    // 1. Hiển thị các vị trí tồn kho thực tế khớp mã VT từ sheet "tồn kho thực tế"
-    const matchingStock = (rawActualInvData || []).filter(s => String(s.code || '').trim() === String(code || '').trim());
+    // 1. Hiển thị các vị trí tồn kho thực tế khớp mã VT từ sheet "tồn kho thực tế" (gom theo Vị trí + Lô + Dự án)
+    const matchingStock = getGroupedActualStockForCode(code);
     matchingStock.forEach(s => {
-        const loc = String(s.location || '').trim();
-        if (!loc) return;
-        const prefillQty = allocatedMap[loc] || 0;
-        if (!shownLocs.has(loc)) {
+        const loc = s.location;
+        const normLoc = normAllocLocKey(loc);
+        let prefillQty = 0;
+        if (!shownLocs.has(normLoc)) {
+            const matchedAllocatedKey = Object.keys(allocatedMap).find(k => normAllocLocKey(k) === normLoc);
+            prefillQty = matchedAllocatedKey ? (allocatedMap[matchedAllocatedKey] || 0) : 0;
             initialTotal += prefillQty;
-            shownLocs.add(loc);
+            shownLocs.add(normLoc);
         }
         const stockClass = (s.qty || 0) > 0 ? 'text-success' : 'text-danger';
         html += `<tr class="align-middle">
@@ -503,34 +566,44 @@ function openAllocationModal(uniqueKey, code, requiredQty) {
             <td class="text-center"><small class="bg-light border p-1 rounded fw-bold">${escapeHtml(s.batch || '-')}</small></td>
             <td class="text-center"><small class="text-muted">${escapeHtml(s.project || '-')}</small></td>
             <td class="text-end fw-bold ${stockClass}">${fmt(s.qty || 0)}</td>
-            <td class="text-center"><input type="number" class="form-control form-control-sm text-center fw-bold border-secondary alloc-input" data-loc="${escapeHtml(loc)}" value="${prefillQty}" placeholder="0" onkeyup="calcAllocTotal()" onchange="calcAllocTotal()"></td>
+            <td class="text-center"><input type="number" class="form-control form-control-sm text-center fw-bold border-secondary alloc-input" data-loc="${escapeHtml(loc)}" data-batch="${escapeHtml(s.batch || '')}" data-project="${escapeHtml(s.project || '')}" data-stock="${s.qty || 0}" value="${prefillQty}" placeholder="0" onkeyup="calcAllocTotal()" onchange="calcAllocTotal()"></td>
         </tr>`;
     });
 
-    // 2. Hiển thị thêm các vị trí đã nhập tay trước đó nhưng không nằm trong danh sách tồn kho thực tế
+    // 2. Hiển thị thêm các vị trí đã nhập trước đó nhưng hiện không còn trong tồn kho thực tế
     Object.keys(allocatedMap).forEach(loc => {
-        if (shownLocs.has(loc)) return;
+        if (shownLocs.has(normAllocLocKey(loc))) return;
         const prefillQty = allocatedMap[loc] || 0;
         initialTotal += prefillQty;
         html += `<tr class="align-middle">
             <td class="fw-bold text-primary"><i class="fa-solid fa-location-dot me-2 text-danger"></i>${escapeHtml(loc)}</td>
             <td class="text-center"><small class="bg-light border p-1 rounded fw-bold">-</small></td>
             <td class="text-center"><small class="text-muted">-</small></td>
-            <td class="text-center fw-bold text-secondary">Ngoài danh mục</td>
-            <td class="text-center"><input type="number" class="form-control form-control-sm text-center fw-bold border-secondary alloc-input" data-loc="${escapeHtml(loc)}" value="${prefillQty}" placeholder="0" onkeyup="calcAllocTotal()" onchange="calcAllocTotal()"></td>
+            <td class="text-center fw-bold text-secondary">Hết tồn / Ngoài DM</td>
+            <td class="text-center"><input type="number" class="form-control form-control-sm text-center fw-bold border-secondary alloc-input" data-loc="${escapeHtml(loc)}" data-batch="" data-project="" data-stock="0" value="${prefillQty}" placeholder="0" onkeyup="calcAllocTotal()" onchange="calcAllocTotal()"></td>
         </tr>`;
     });
+
+    // 3. Hàng chọn nhanh bằng Dropdown chỉ hiển thị những vị trí mà mã thép này đang có tồn thực tế
+    const dropdownOpts = matchingStock.length > 0
+        ? `<option value="">-- Chọn vị trí có mã thép này (${matchingStock.length} vị trí) --</option>` +
+          matchingStock.map(s => `<option value="${escapeHtml(s.location)}" data-batch="${escapeHtml(s.batch || '')}" data-project="${escapeHtml(s.project || '')}" data-qty="${s.qty || 0}">${escapeHtml(s.location)}${s.batch ? ` · Lô ${escapeHtml(s.batch)}` : ''} (Tồn: ${fmt(s.qty || 0)})</option>`).join('') +
+          `<option value="__CUSTOM__">✏️ Nhập vị trí khác (thủ công)...</option>`
+        : `<option value="__CUSTOM__">Không có vị trí tồn — Nhập tên vị trí...</option>`;
 
     html += `<tr class="align-middle" style="background-color: rgba(16, 185, 129, 0.08);">
         <td class="px-2">
             <div class="input-group input-group-sm shadow-sm">
-                <span class="input-group-text bg-primary text-white"><i class="fa-solid fa-plus"></i></span>
-                <input type="text" class="form-control border-primary new-loc-input fw-bold text-primary" placeholder="Nhập tên vị trí xuất...">
+                <span class="input-group-text bg-primary text-white"><i class="fa-solid fa-location-crosshairs"></i></span>
+                <select class="form-select border-primary new-loc-select fw-bold text-primary" onchange="onAllocDropdownChange(this)">
+                    ${dropdownOpts}
+                </select>
             </div>
+            <input type="text" class="form-control form-control-sm border-primary new-loc-input fw-bold text-primary mt-1" style="display:${matchingStock.length === 0 ? 'block' : 'none'};" placeholder="Nhập tên vị trí xuất...">
         </td>
-        <td class="text-center text-muted"><small>Nhập tay</small></td>
-        <td class="text-center text-muted">-</td>
-        <td class="text-center fw-bold text-secondary">0</td>
+        <td class="text-center text-muted" id="allocNewRowBatch"><small>${matchingStock.length > 0 ? 'Chọn ô' : 'Nhập tay'}</small></td>
+        <td class="text-center text-muted" id="allocNewRowProj">-</td>
+        <td class="text-center fw-bold text-secondary" id="allocNewRowStock">0</td>
         <td class="text-center"><input type="number" class="form-control form-control-sm text-center fw-bold border-primary alloc-input-new" placeholder="0" onkeyup="calcAllocTotal()" onchange="calcAllocTotal()"></td>
     </tr>`;
 
@@ -585,31 +658,157 @@ function calcAllocTotal() {
     }
 }
 
-function confirmAllocation() {
+async function applyActualInvDeductions(deductions) {
+    if (!Array.isArray(deductions) || deductions.length === 0) return;
+    const touchedLocNames = new Map(); // normLoc -> original loc label
+    let totalDeducted = 0;
+
+    deductions.forEach(d => {
+        const delta = parseFloat(d.delta) || 0;
+        if (delta === 0 || !d.loc || !d.code) return;
+        const targetLoc = normAllocLocKey(d.loc);
+        const targetCode = String(d.code || '').trim().toUpperCase();
+        const targetBatch = String(d.batch || '').trim().toUpperCase();
+        const targetProj = String(d.project || '').trim().toUpperCase();
+
+        if (delta > 0) {
+            // Trừ từ ĐỈNH chồng xuống (dòng khớp cuối cùng trước, giống cẩu nhấc tờ trên cùng)
+            let remainToDeduct = delta;
+            const matchRow = (r, strictBatch) => {
+                if (normAllocLocKey(r.location) !== targetLoc) return false;
+                if (String(r.code || '').trim().toUpperCase() !== targetCode) return false;
+                if (!strictBatch) return true;
+                if (targetBatch && String(r.batch || '').trim().toUpperCase() !== targetBatch) return false;
+                if (targetProj && String(r.project || '').trim().toUpperCase() !== targetProj) return false;
+                return true;
+            };
+
+            for (const strict of [true, false]) {
+                if (remainToDeduct <= 0.0001) break;
+                for (let i = rawActualInvData.length - 1; i >= 0 && remainToDeduct > 0.0001; i--) {
+                    const row = rawActualInvData[i];
+                    if (!matchRow(row, strict)) continue;
+                    const curQ = parseFloat(row.qty) || 0;
+                    if (curQ <= 0) continue;
+                    const take = Math.min(curQ, remainToDeduct);
+                    const nextQ = roundQty(curQ - take, 3);
+                    if (nextQ <= 0.0001) {
+                        rawActualInvData.splice(i, 1);
+                    } else {
+                        row.qty = nextQ;
+                    }
+                    remainToDeduct = roundQty(remainToDeduct - take, 3);
+                    totalDeducted = roundQty(totalDeducted + take, 3);
+                    touchedLocNames.set(targetLoc, row.location || d.loc);
+                }
+            }
+        } else if (delta < 0) {
+            // Giảm SL đã cấp -> hoàn lại vào tồn kho thực tế tại ô đó
+            const addBack = Math.abs(delta);
+            const idx = rawActualInvData.findIndex(r =>
+                normAllocLocKey(r.location) === targetLoc &&
+                String(r.code || '').trim().toUpperCase() === targetCode &&
+                (!targetBatch || String(r.batch || '').trim().toUpperCase() === targetBatch)
+            );
+            if (idx !== -1) {
+                rawActualInvData[idx].qty = roundQty((parseFloat(rawActualInvData[idx].qty) || 0) + addBack, 3);
+                touchedLocNames.set(targetLoc, rawActualInvData[idx].location || d.loc);
+            } else {
+                const progItem = (rawProgressData || []).find(p => p.uniqueKey === currentAllocatingKey);
+                rawActualInvData.push({
+                    location: d.loc,
+                    code: d.code,
+                    name: progItem ? (progItem.name || '') : '',
+                    project: d.project || (progItem ? (progItem.project || '') : ''),
+                    batch: d.batch || '',
+                    qty: roundQty(addBack, 3)
+                });
+                touchedLocNames.set(targetLoc, d.loc);
+            }
+        }
+    });
+
+    if (touchedLocNames.size === 0) return;
+
+    if (typeof Warehouse3D !== 'undefined' && typeof Warehouse3D.refresh === 'function') {
+        Warehouse3D.refresh();
+    }
+    await persistCurrentDataToCache();
+
+    const syncLocs = Array.from(touchedLocNames.entries()).map(([normLoc, locLabel]) => ({
+        loc: locLabel,
+        items: rawActualInvData.filter(r => normAllocLocKey(r.location) === normLoc)
+    }));
+
+    try {
+        const res = await SteelAPI.postAction('saveActualInvAction', {
+            payload: { op: 'syncBay', syncLocs }
+        });
+        const locListStr = Array.from(touchedLocNames.values()).join(', ');
+        if (totalDeducted > 0) {
+            showAppToast(
+                res && res.mode === 'LIVE'
+                    ? `Đã trừ ${fmt(totalDeducted)} khỏi Tồn Thực Tế (${locListStr}) trên Google Sheet!`
+                    : `Đã trừ ${fmt(totalDeducted)} khỏi Tồn Thực Tế (${locListStr}) cục bộ!`,
+                'success'
+            );
+        } else {
+            showAppToast(`Đã cập nhật lại Tồn Thực Tế (${locListStr})!`, 'info');
+        }
+    } catch (err) {
+        showAppToast('Đã trừ Tồn Thực Tế trên web nhưng lỗi đồng bộ Sheet: ' + err.message, 'warning');
+    }
+}
+
+async function confirmAllocation() {
     let additionalAllocated = 0;
     const locMap = {};
+    const deductions = [];
     let hasNewData = false;
 
     document.querySelectorAll('.alloc-input').forEach(input => {
         const val = parseFloat(input.value) || 0;
         const oldVal = parseFloat(input.defaultValue) || 0;
-        if (val - oldVal !== 0) { additionalAllocated += (val - oldVal); hasNewData = true; }
+        const locName = input.getAttribute('data-loc').trim();
+        const batch = input.getAttribute('data-batch') || '';
+        const project = input.getAttribute('data-project') || '';
+        const delta = roundQty(val - oldVal, 3);
+        if (delta !== 0) {
+            additionalAllocated += delta;
+            hasNewData = true;
+            deductions.push({ loc: locName, code: currentAllocatingCode, batch, project, delta });
+        }
         if (val > 0) {
-            const locName = input.getAttribute('data-loc').trim();
-            locMap[locName] = (locMap[locName] || 0) + val;
+            locMap[locName] = roundQty((locMap[locName] || 0) + val, 3);
         }
     });
 
+    const newLocSelect = document.querySelector('.new-loc-select');
     const newLocInput = document.querySelector('.new-loc-input');
     const newQtyInput = document.querySelector('.alloc-input-new');
-    if (newLocInput && newQtyInput) {
+    if (newQtyInput) {
         const val = parseFloat(newQtyInput.value) || 0;
-        const locName = newLocInput.value.trim().toUpperCase();
         if (val > 0) {
+            let locName = '';
+            let selBatch = '';
+            let selProj = '';
+            if (newLocSelect && newLocSelect.value && newLocSelect.value !== '__CUSTOM__') {
+                locName = newLocSelect.value.trim();
+                const opt = newLocSelect.options[newLocSelect.selectedIndex];
+                if (opt) {
+                    selBatch = opt.getAttribute('data-batch') || '';
+                    selProj = opt.getAttribute('data-project') || '';
+                }
+            } else if (newLocInput) {
+                locName = newLocInput.value.trim().toUpperCase();
+            }
             additionalAllocated += val;
             hasNewData = true;
             const finalLocName = locName || "Chưa rõ";
-            locMap[finalLocName] = (locMap[finalLocName] || 0) + val;
+            locMap[finalLocName] = roundQty((locMap[finalLocName] || 0) + val, 3);
+            if (locName) {
+                deductions.push({ loc: finalLocName, code: currentAllocatingCode, batch: selBatch, project: selProj, delta: val });
+            }
         }
     }
 
@@ -625,10 +824,15 @@ function confirmAllocation() {
 
     const mainProgInput = document.getElementById(`prog-input-${currentAllocatingKey}`);
     if (mainProgInput && hasNewData) {
-        mainProgInput.value = (parseFloat(mainProgInput.value) || 0) + additionalAllocated;
+        mainProgInput.value = roundQty((parseFloat(mainProgInput.value) || 0) + additionalAllocated, 3);
         mainProgInput.dispatchEvent(new Event('change'));
     }
     bootstrap.Modal.getInstance(document.getElementById('allocationModal')).hide();
+
+    // Tự động trừ (hoặc hoàn lại) đúng số lượng xuất khỏi Tồn Kho Thực Tế & Kho 3D + đồng bộ Sheet
+    if (deductions.length > 0) {
+        await applyActualInvDeductions(deductions);
+    }
 }
 
 // -------------------- LỆNH CẤP DƯ (TAB NỘI BỘ) --------------------
