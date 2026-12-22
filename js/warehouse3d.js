@@ -2551,12 +2551,8 @@ window.Warehouse3D = (function () {
             return { enforced: false, found: true, zmmTotal: Infinity, allocatedAll: 0, allocatedOtherBays: 0, available: Infinity, maxForBay: Infinity, unit: 'Tấm' };
         }
 
-        let zmmRows = invList.filter(r => zmmItemMatches(r, item, true));
-        let matchProj = true;
-        if (zmmRows.length === 0) {
-            zmmRows = invList.filter(r => zmmItemMatches(r, item, false));
-            matchProj = false;
-        }
+        // Gộp tổng ZMM07 & Tồn Bãi theo (Mã VT + Lô) trên TẤT CẢ các dự án dùng chung
+        const zmmRows = invList.filter(r => zmmItemMatches(r, item, false));
 
         let zmmTotal = 0;
         let unit = 'Tấm';
@@ -2572,7 +2568,7 @@ window.Warehouse3D = (function () {
         let allocatedAll = 0;
         let allocatedOtherBays = 0;
         actualList.forEach(r => {
-            if (!zmmItemMatches(r, item, matchProj)) return;
+            if (!zmmItemMatches(r, item, false)) return;
             const q = parseFloat(r.qty) || 0;
             if (q <= 0) return;
             allocatedAll += q;
@@ -2673,11 +2669,13 @@ window.Warehouse3D = (function () {
             if (isStructuralSteelItem(r)) return;
             const q = parseFloat(r.qty) || 0;
             if (q <= 0 || !r.code) return;
-            const k = `${String(r.code).trim().toUpperCase()}|${String(r.batch || '').trim().toUpperCase()}|${normProjKey(r.project)}`;
+            // Gộp tổng theo (Mã VT + Lô) trên tất cả các dự án dùng chung
+            const k = `${String(r.code).trim().toUpperCase()}|${String(r.batch || '').trim().toUpperCase()}`;
             if (!grouped.has(k)) {
-                grouped.set(k, { code: r.code, name: r.name || '', batch: r.batch || '', project: r.project || '', bayQty: 0, bays: new Map() });
+                grouped.set(k, { code: r.code, name: r.name || '', batch: r.batch || '', projects: new Set(), bayQty: 0, bays: new Map() });
             }
             const g = grouped.get(k);
+            if (r.project && String(r.project).trim()) g.projects.add(String(r.project).trim());
             g.bayQty = roundQty(g.bayQty + q, 3);
             const loc = String(r.location || 'Khác').trim();
             g.bays.set(loc, roundQty((g.bays.get(loc) || 0) + q, 3));
@@ -2693,7 +2691,7 @@ window.Warehouse3D = (function () {
                     code: g.code,
                     name: g.name,
                     batch: g.batch,
-                    project: g.project,
+                    project: Array.from(g.projects).sort().join(' · '),
                     zmmTotal: st.zmmTotal,
                     bayQty: g.bayQty,
                     diff: over,

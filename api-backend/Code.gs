@@ -318,6 +318,8 @@ function getSteelData(forceRefresh) {
         };
 
         if (isNhap) {
+          const sheetRow = i + 1; // data1[0] = dòng 1 trên Sheet 1 -> data1[i] = dòng (i + 1)
+          if (sheetRow < 5088) return; // Phiếu nhập bắt đầu lấy từ dòng 5088 trở đi
           if (!importMap[uniqueKey]) importMap[uniqueKey] = itemData;
           else { importMap[uniqueKey].qty += qty; importMap[uniqueKey].qtyKG += qtyKG; }
         } else {
