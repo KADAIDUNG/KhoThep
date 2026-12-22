@@ -12,7 +12,8 @@ function doGet(e) {
     const params = (e && e.parameter) ? e.parameter : {};
     if (params.action === "getSteelData") {
       const forceRefresh = params.forceRefresh === "1" || params.forceRefresh === "true";
-      return jsonResponse_(getSteelData(forceRefresh));
+      const scope = params.scope ? String(params.scope).trim().toLowerCase() : "";
+      return jsonResponse_(getSteelData(forceRefresh, scope));
     }
     if (params.action === "ping") {
       return jsonResponse_({ ok: true, time: new Date().toISOString() });
@@ -86,20 +87,21 @@ function simplifyProjectName(rawName, skipGrouping = false) {
 const CACHE_TTL_SEC = 180;
 const CACHE_CHUNK_SIZE = 90000;
 
-function getCachedSteelData_() {
+function getCachedSteelData_(prefix) {
   try {
+    const p = prefix || "STEEL_DATA";
     const cache = CacheService.getScriptCache();
-    const metaRaw = cache.get("STEEL_DATA_META");
+    const metaRaw = cache.get(p + "_META");
     if (!metaRaw) return null;
     const meta = JSON.parse(metaRaw);
     if (!meta || !meta.chunks) return null;
     const keys = [];
-    for (let i = 0; i < meta.chunks; i++) keys.push("STEEL_DATA_" + i);
+    for (let i = 0; i < meta.chunks; i++) keys.push(p + "_" + i);
     const parts = cache.getAll(keys);
     let json = "";
     for (let i = 0; i < meta.chunks; i++) {
-      if (!parts["STEEL_DATA_" + i]) return null;
-      json += parts["STEEL_DATA_" + i];
+      if (!parts[p + "_" + i]) return null;
+      json += parts[p + "_" + i];
     }
     return JSON.parse(json);
   } catch (e) {
@@ -107,14 +109,16 @@ function getCachedSteelData_() {
   }
 }
 
-function setCachedSteelData_(data) {
+function setCachedSteelData_(data, prefix) {
   try {
+    const p = prefix || "STEEL_DATA";
     const json = JSON.stringify(data);
     const chunks = Math.ceil(json.length / CACHE_CHUNK_SIZE);
     if (chunks > 20) return;
-    const toPut = { "STEEL_DATA_META": JSON.stringify({ chunks: chunks }) };
+    const toPut = {};
+    toPut[p + "_META"] = JSON.stringify({ chunks: chunks });
     for (let i = 0; i < chunks; i++) {
-      toPut["STEEL_DATA_" + i] = json.substr(i * CACHE_CHUNK_SIZE, CACHE_CHUNK_SIZE);
+      toPut[p + "_" + i] = json.substr(i * CACHE_CHUNK_SIZE, CACHE_CHUNK_SIZE);
     }
     CacheService.getScriptCache().putAll(toPut, CACHE_TTL_SEC);
   } catch (e) {}
@@ -123,23 +127,43 @@ function setCachedSteelData_(data) {
 function clearSteelDataCache_() {
   try {
     const cache = CacheService.getScriptCache();
-    const metaRaw = cache.get("STEEL_DATA_META");
-    const keys = ["STEEL_DATA_META"];
-    if (metaRaw) {
-      const meta = JSON.parse(metaRaw);
-      if (meta && meta.chunks) {
-        for (let i = 0; i < meta.chunks; i++) keys.push("STEEL_DATA_" + i);
+    ["STEEL_DATA", "STEEL_DATA_MOB"].forEach(p => {
+      const metaRaw = cache.get(p + "_META");
+      const keys = [p + "_META"];
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw);
+        if (meta && meta.chunks) {
+          for (let i = 0; i < meta.chunks; i++) keys.push(p + "_" + i);
+        }
       }
-    }
-    cache.removeAll(keys);
+      cache.removeAll(keys);
+    });
   } catch (e) {}
 }
 
-function getSteelData(forceRefresh) {
+function getSteelData(forceRefresh, scope) {
   try {
+    const isMobile = scope === "mobile";
+    const cachePrefix = isMobile ? "STEEL_DATA_MOB" : "STEEL_DATA";
     if (!forceRefresh) {
-      const cached = getCachedSteelData_();
+      const cached = getCachedSteelData_(cachePrefix);
       if (cached) return cached;
+      if (isMobile) {
+        const fullCached = getCachedSteelData_("STEEL_DATA");
+        if (fullCached) {
+          const mobSlice = {
+            transactions: (fullCached.transactions || []).slice(-800),
+            inventory: fullCached.inventory || [],
+            progress: fullCached.progress || [],
+            importPlan: fullCached.importPlan || [],
+            z93: [], incoming: [], transfer: [],
+            actualInv: fullCached.actualInv || [],
+            masterItems: fullCached.masterItems || []
+          };
+          setCachedSteelData_(mobSlice, "STEEL_DATA_MOB");
+          return mobSlice;
+        }
+      }
     }
 
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -198,46 +222,44 @@ function getSteelData(forceRefresh) {
       }
     }
 
-    // 1.5 Z93_DB
-    let z93Sheet = ss.getSheetByName("Z93_DB");
-    if (!z93Sheet) {
-      z93Sheet = ss.insertSheet("Z93_DB");
-      z93Sheet.appendRow(["UniqueKey", "Số Phiếu (M)", "Số Lệnh (O)", "Mã VT", "SL Đã Xử Lý", "Vị trí Xưởng", "Vị trí Xuất"]);
-      z93Sheet.getRange("A1:G1").setFontWeight("bold").setBackground("#9f7aea");
-    }
-    const z93DataDB = z93Sheet.getDataRange().getDisplayValues();
-    let z93Map = {};
-    if (z93DataDB.length > 1) {
-      for (let i = 1; i < z93DataDB.length; i++) {
-        let key = z93DataDB[i][0];
-        z93Map[key] = { progQty: parseFloat(z93DataDB[i][4].replace(/,/g, '')) || 0, colO: z93DataDB[i][5] || "", colP: z93DataDB[i][6] || "" };
+    // 1.5 Z93_DB, 1.6 Incoming_DB, 1.7 Transfer_DB (chỉ đọc cho bản PC, bỏ qua cho scope=mobile)
+    let z93Map = {}, incTrackingMap = {}, transTrackingMap = {};
+    if (!isMobile) {
+      let z93Sheet = ss.getSheetByName("Z93_DB");
+      if (!z93Sheet) {
+        z93Sheet = ss.insertSheet("Z93_DB");
+        z93Sheet.appendRow(["UniqueKey", "Số Phiếu (M)", "Số Lệnh (O)", "Mã VT", "SL Đã Xử Lý", "Vị trí Xưởng", "Vị trí Xuất"]);
+        z93Sheet.getRange("A1:G1").setFontWeight("bold").setBackground("#9f7aea");
       }
-    }
+      const z93DataDB = z93Sheet.getDataRange().getDisplayValues();
+      if (z93DataDB.length > 1) {
+        for (let i = 1; i < z93DataDB.length; i++) {
+          let key = z93DataDB[i][0];
+          z93Map[key] = { progQty: parseFloat(z93DataDB[i][4].replace(/,/g, '')) || 0, colO: z93DataDB[i][5] || "", colP: z93DataDB[i][6] || "" };
+        }
+      }
 
-    // 1.6 Incoming_DB
-    let incTrackingSheet = ss.getSheetByName("Incoming_DB");
-    if (!incTrackingSheet) {
-      incTrackingSheet = ss.insertSheet("Incoming_DB");
-      incTrackingSheet.appendRow(["UniqueKey", "PO", "IB", "Mã VT", "Batch", "SL Đã Về"]);
-      incTrackingSheet.getRange("A1:F1").setFontWeight("bold").setBackground("#10b981");
-    }
-    const incTrackingData = incTrackingSheet.getDataRange().getValues();
-    let incTrackingMap = {};
-    if (incTrackingData.length > 1) {
-      for (let i = 1; i < incTrackingData.length; i++) incTrackingMap[incTrackingData[i][0]] = parseFloat(incTrackingData[i][5]) || 0;
-    }
+      let incTrackingSheet = ss.getSheetByName("Incoming_DB");
+      if (!incTrackingSheet) {
+        incTrackingSheet = ss.insertSheet("Incoming_DB");
+        incTrackingSheet.appendRow(["UniqueKey", "PO", "IB", "Mã VT", "Batch", "SL Đã Về"]);
+        incTrackingSheet.getRange("A1:F1").setFontWeight("bold").setBackground("#10b981");
+      }
+      const incTrackingData = incTrackingSheet.getDataRange().getValues();
+      if (incTrackingData.length > 1) {
+        for (let i = 1; i < incTrackingData.length; i++) incTrackingMap[incTrackingData[i][0]] = parseFloat(incTrackingData[i][5]) || 0;
+      }
 
-    // 1.7 Transfer_DB
-    let transTrackingSheet = ss.getSheetByName("Transfer_DB");
-    if (!transTrackingSheet) {
-      transTrackingSheet = ss.insertSheet("Transfer_DB");
-      transTrackingSheet.appendRow(["UniqueKey", "Mã VT", "Batch", "SL Đã Nhận"]);
-      transTrackingSheet.getRange("A1:D1").setFontWeight("bold").setBackground("#d97706");
-    }
-    const transTrackingData = transTrackingSheet.getDataRange().getValues();
-    let transTrackingMap = {};
-    if (transTrackingData.length > 1) {
-      for (let i = 1; i < transTrackingData.length; i++) transTrackingMap[transTrackingData[i][0]] = parseFloat(transTrackingData[i][3]) || 0;
+      let transTrackingSheet = ss.getSheetByName("Transfer_DB");
+      if (!transTrackingSheet) {
+        transTrackingSheet = ss.insertSheet("Transfer_DB");
+        transTrackingSheet.appendRow(["UniqueKey", "Mã VT", "Batch", "SL Đã Nhận"]);
+        transTrackingSheet.getRange("A1:D1").setFontWeight("bold").setBackground("#d97706");
+      }
+      const transTrackingData = transTrackingSheet.getDataRange().getValues();
+      if (transTrackingData.length > 1) {
+        for (let i = 1; i < transTrackingData.length; i++) transTrackingMap[transTrackingData[i][0]] = parseFloat(transTrackingData[i][3]) || 0;
+      }
     }
 
     // 2. Sheet 1 (Thép)
@@ -354,9 +376,9 @@ function getSteelData(forceRefresh) {
       });
     }
 
-    // 3. Z93
+    // 3. Z93 (bỏ qua cho scope=mobile)
     let z93Arr = [];
-    let z93RawSheet = sheetByGid[1908215423] || null;
+    let z93RawSheet = !isMobile ? (sheetByGid[1908215423] || null) : null;
     if (z93RawSheet) {
       const zLastRow = z93RawSheet.getLastRow(), zLastCol = z93RawSheet.getLastColumn();
       const z93RawData = zLastRow > 1 ? z93RawSheet.getRange(1, 1, zLastRow, Math.min(29, zLastCol)).getDisplayValues() : [];
@@ -420,7 +442,7 @@ function getSteelData(forceRefresh) {
 
         invData.push({ category: category, code: code, name: name, batch: batch, qty: qty, unit: "KG", altQty: altQty, altUnit: altUnit, project: project, plant: plant });
 
-        if (blockQty > 0) {
+        if (!isMobile && blockQty > 0) {
           let totalWeight = blockQty + qty, blockAltQty = 0;
           if (totalWeight > 0 && altQty > 0) blockAltQty = Math.round((blockQty / (totalWeight / altQty)) * 100) / 100;
           let uniqueKeyTrans = "TRANS_" + code + "_" + batch.replace(/[^a-zA-Z0-9]/g, '_') + "_" + project.replace(/[\s\W]/g, "");
@@ -433,9 +455,9 @@ function getSteelData(forceRefresh) {
       });
     }
 
-    // 5. Kế hoạch hàng về (gid = 1287302162)
+    // 5. Kế hoạch hàng về (gid = 1287302162, bỏ qua cho scope=mobile)
     let incomingArr = [];
-    let incomingRawSheet = sheetByGid[1287302162] || null;
+    let incomingRawSheet = !isMobile ? (sheetByGid[1287302162] || null) : null;
     if (incomingRawSheet) {
       const incLastRow = incomingRawSheet.getLastRow(), incLastCol = incomingRawSheet.getLastColumn();
       const incomingRawData = incLastRow > 1 ? incomingRawSheet.getRange(1, 1, incLastRow, Math.min(17, incLastCol)).getDisplayValues() : [];
@@ -483,11 +505,12 @@ function getSteelData(forceRefresh) {
     }
 
     const result = {
-      transactions: transData, inventory: invData, progress: progressArr,
+      transactions: isMobile && transData.length > 800 ? transData.slice(-800) : transData,
+      inventory: invData, progress: progressArr,
       importPlan: importPlanArr, z93: z93Arr, incoming: incomingArr,
       transfer: transferArr, actualInv: actualInvArr, masterItems: masterItemsArr
     };
-    setCachedSteelData_(result);
+    setCachedSteelData_(result, cachePrefix);
     return result;
   } catch (e) {
     throw new Error("Lỗi kết nối trang tính: " + e.message);
@@ -619,13 +642,20 @@ function saveImportPlanToSheet(updates) {
       return res;
     }
 
-    let invUpdates = {}, newInvRows = [];
+    let invModified = false, newInvRows = [], trackingModified = false, newTrackingRows = [];
     updates.forEach(u => {
       let targetRow = rowMap[u.uniqueKey];
       let oldMap = parseAlloc(oldAllocations[u.uniqueKey] || "");
       let newMap = parseAlloc(u.colO || "");
-      if (targetRow) trackingSheet.getRange(targetRow, 6, 1, 3).setValues([[u.progQty, u.colO, u.colP]]);
-      else trackingSheet.appendRow([u.uniqueKey, u.colL, u.colM, u.code, u.spec, u.progQty, u.colO, u.colP]);
+      if (targetRow) {
+        const idx = targetRow - 1;
+        data[idx][5] = u.progQty;
+        data[idx][6] = u.colO;
+        data[idx][7] = u.colP;
+        trackingModified = true;
+      } else {
+        newTrackingRows.push([u.uniqueKey, u.colL, u.colM, u.code, u.spec, u.progQty, u.colO, u.colP]);
+      }
 
       if (actualInvSheet) {
         let allLocs = new Set([...Object.keys(oldMap), ...Object.keys(newMap)]);
@@ -636,7 +666,7 @@ function saveImportPlanToSheet(updates) {
             for (let r = 1; r < invData.length; r++) {
               if (String(invData[r][0] || "").trim() === loc && String(invData[r][1] || "").trim() === String(u.code).trim()) {
                 invData[r][5] = (parseFloat(invData[r][5]) || 0) + diff;
-                invUpdates[r + 1] = invData[r][5];
+                invModified = true;
                 foundExisting = true;
                 break;
               }
@@ -647,11 +677,23 @@ function saveImportPlanToSheet(updates) {
       }
     });
 
+    if (trackingModified && data.length > 1) {
+      const colFGH = data.slice(1).map(r => [r[5], r[6], r[7]]);
+      trackingSheet.getRange(2, 6, colFGH.length, 3).setValues(colFGH);
+    }
+    if (newTrackingRows.length > 0) {
+      trackingSheet.getRange(trackingSheet.getLastRow() + 1, 1, newTrackingRows.length, 8).setValues(newTrackingRows);
+    }
+
     if (actualInvSheet) {
-      for (let rowIndex in invUpdates) actualInvSheet.getRange(parseInt(rowIndex), 6).setValue(invUpdates[rowIndex]);
+      if (invModified && invData.length > 1) {
+        const colF = invData.slice(1).map(r => [r[5]]);
+        actualInvSheet.getRange(2, 6, colF.length, 1).setValues(colF);
+      }
       if (newInvRows.length > 0) actualInvSheet.getRange(actualInvSheet.getLastRow() + 1, 1, newInvRows.length, 6).setValues(newInvRows);
     }
 
+    SpreadsheetApp.flush();
     clearSteelDataCache_();
     return "SUCCESS";
   } catch (e) {
