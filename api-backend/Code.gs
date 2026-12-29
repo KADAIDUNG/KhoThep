@@ -436,11 +436,21 @@ function getSteelData(forceRefresh, scope) {
         let plant = r[10] ? String(r[10]).trim() : "";
         let sloc = r[11] ? String(r[11]).trim() : "";
 
+        // SL quy đổi chỉ tính theo tồn UU (không tính phần tồn Block)
+        let uuAltQty = 0;
+        if (qty <= 0) {
+          uuAltQty = 0;
+        } else if (blockQty > 0 && (qty + blockQty) > 0 && altQty > 0) {
+          uuAltQty = Math.round((altQty * (qty / (qty + blockQty))) * 100) / 100;
+        } else {
+          uuAltQty = altQty;
+        }
+
         if (isSheet2Master) masterItemsArr.push({ code: code, name: rawName, batch: batch, project: project });
         let plantCode = plant.substring(0, 4);
         if (plantCode.endsWith("09") && sloc === "3705" && !name.toLowerCase().includes("k.gửi")) name = name + " (K.gửi)";
 
-        invData.push({ category: category, code: code, name: name, batch: batch, qty: qty, unit: "KG", altQty: altQty, altUnit: altUnit, project: project, plant: plant });
+        invData.push({ category: category, code: code, name: name, batch: batch, qty: qty, blockQty: blockQty, unit: "KG", altQty: uuAltQty, totalAltQty: altQty, altUnit: altUnit, project: project, plant: plant });
 
         if (!isMobile && blockQty > 0) {
           let totalWeight = blockQty + qty, blockAltQty = 0;
