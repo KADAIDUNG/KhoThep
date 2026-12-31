@@ -273,7 +273,13 @@ function getSteelData(forceRefresh, scope) {
     if (data1.length > 1) {
       let validIndices = [];
       for (let i = 1; i < data1.length; i++) {
-        if (data1[i][5] && String(data1[i][5]).trim() !== "") validIndices.push(i);
+        const hasDate = data1[i][5] && String(data1[i][5]).trim() !== "";
+        const hasCode = data1[i][1] && String(data1[i][1]).trim() !== "";
+        const colLVal = data1[i][11] ? String(data1[i][11]).trim() : "";
+        const colMVal = data1[i][12] ? String(data1[i][12]).trim() : "";
+        const hasDoc = colLVal !== "" || colMVal !== "";
+        const isHdr = colLVal.toLowerCase().includes("material") || colLVal.toLowerCase().includes("phiếu");
+        if (hasDate || (hasCode && hasDoc && !isHdr)) validIndices.push(i);
       }
 
       transData = validIndices.map(i => {
