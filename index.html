@@ -1094,7 +1094,7 @@
               <div class="fs-5 fw-bold" id="allocModalMaterialCode">-</div>
             </div>
             <div class="text-end">
-              <div class="os-field-lbl">Số Lượng Yêu Cầu</div>
+              <div class="os-field-lbl" id="allocModalReqLabel">Còn Thiếu Đợt Này</div>
               <div class="fs-3 fw-bold text-amber os-mono" id="allocModalReqQty">0</div>
             </div>
           </div>
@@ -1114,8 +1114,11 @@
             </table>
           </div>
 
-          <div class="d-flex justify-content-between align-items-center mt-3 px-1">
-            <span class="fw-bold os-muted">Tổng đã chọn: <span id="allocTotalSelected" class="text-success fs-4 ms-2 fw-bolder os-mono">0</span></span>
+          <div class="d-flex justify-content-between align-items-center mt-3 px-1 flex-wrap gap-2">
+            <div>
+              <span class="fw-bold os-muted">Cấp thêm đợt này: <span id="allocTotalSelected" class="text-success fs-4 ms-2 fw-bolder os-mono">0</span></span>
+              <small id="allocAfterPreview" class="text-muted ms-2 fw-semibold"></small>
+            </div>
             <span id="allocWarning" class="badge bg-danger p-2" style="display:none;"><i class="fa-solid fa-triangle-exclamation me-1"></i>Vượt quá yêu cầu!</span>
           </div>
         </div>
@@ -1328,7 +1331,7 @@
   <script src="js/api.js?v=20261211_v17"></script>
   <script src="js/charts.js?v=20261211_v17"></script>
   <script src="js/tables.js?v=20261211_v17"></script>
-  <script src="js/panels.js?v=20261211_v32"></script>
+  <script src="js/panels.js?v=20261231_v33"></script>
   <script src="js/warehouse3d.js?v=20261222_v33"></script>
   <script src="js/reports.js?v=20261211_v17"></script>
   <script src="js/app.js?v=20261211_v17"></script>
